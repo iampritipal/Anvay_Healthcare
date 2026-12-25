@@ -256,3 +256,86 @@ class LabTrendResponse(BaseModel):
     delta_summary: Optional[str] = None
     doctor_question: str
     readings: list[dict]
+
+
+# ---------------------------------------------------------------------------
+# PHASE 4: SYMPTOMS, RED-FLAG ALERTS, Q&A, VISIT CARD, & CAREGIVER DASHBOARD
+# ---------------------------------------------------------------------------
+class SymptomLogCreate(BaseModel):
+    symptom_text: str = Field(..., min_length=2, max_length=1000)
+    lang: Optional[Literal["en", "hi", "gu"]] = None
+    patient_id: Optional[int] = None
+
+
+class SymptomLogResponse(BaseModel):
+    id: int
+    patient_id: int
+    symptom_text: str
+    is_red_flag: bool
+    matched_rule: Optional[str] = None
+    caregiver_alert_sent: bool
+    severity: str
+    guidance: str
+    emergency_numbers: list[str]
+    emergency_contact_name: Optional[str] = None
+    emergency_contact_phone: Optional[str] = None
+    created_at: datetime
+
+
+class QARequest(BaseModel):
+    question: str = Field(..., min_length=2, max_length=1000)
+    lang: Optional[Literal["en", "hi", "gu"]] = None
+    patient_id: Optional[int] = None
+
+
+class QAResponse(BaseModel):
+    answer: str
+    is_red_flag: bool
+    matched_rule: Optional[str] = None
+    language: str
+    citations: list[dict]
+    disclaimer: str
+    used_fallback: bool
+
+
+class LabExplainRequest(BaseModel):
+    lang: Optional[Literal["en", "hi", "gu"]] = None
+
+
+class LabExplainResponse(BaseModel):
+    item_id: int
+    test_name: str
+    value: str
+    unit: str
+    reference_range: str
+    language: str
+    explanation: str
+    source: dict
+    used_fallback: bool
+
+
+class VisitCardResponse(BaseModel):
+    generated_at: datetime
+    patient_name: str
+    age: Optional[int] = None
+    chronic_conditions: list[str]
+    allergies: list[str]
+    emergency_contact_name: Optional[str] = None
+    emergency_contact_phone: Optional[str] = None
+    active_medications: list[dict]
+    unresolved_conflicts: list[dict]
+    key_lab_changes: list[dict]
+    recent_symptoms: list[dict]
+    suggested_doctor_questions: list[str]
+
+
+class CaregiverDashboardResponse(BaseModel):
+    patient_id: int
+    patient_name: str
+    permissions: dict
+    urgent_alerts: list[dict]
+    pending_verification_count: int
+    hidden_private_doc_count: int
+    active_medications: list[dict]
+    unresolved_conflicts: list[dict]
+    lab_trends: list[dict]

@@ -40,6 +40,7 @@ from app.security import (
 from app.seed import run_seed
 from app.routers import care as care_router
 from app.routers import documents as documents_router
+from app.routers import safety as safety_router
 
 
 @asynccontextmanager
@@ -67,9 +68,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount Phase 2 & Phase 3 routers
+# Mount Phase 2, Phase 3 & Phase 4 routers
 app.include_router(documents_router.router)
 app.include_router(care_router.router)
+app.include_router(safety_router.router)
 
 
 def _format_profile(profile: PatientProfile) -> PatientProfileResponse:
