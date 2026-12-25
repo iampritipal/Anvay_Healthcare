@@ -44,6 +44,8 @@ from app.services.ai_extractor import (
     ExtractionError,
     extract_from_document,
 )
+from app.services.conflict_engine import detect_missing_chronic_meds, evaluate_medication_conflicts
+from app.services.salt_normalizer import normalize_drug_name
 from app.services.shorthand_parser import parse_frequency_shorthand
 
 router = APIRouter(tags=["Documents & Verification"])
@@ -443,7 +445,8 @@ def verify_extracted_item(
     db.commit()
     db.refresh(item)
 
-    # Promote confirmed/edited medication into `active_medications` with source provenance!
+    # Promote confirmed/edited medication into `active_medications` with source provenance,
+    # fuzzy salt normalization, and AUTOMATIC conflict + allergy + missing-chronic checks!
     if item.item_type == "medication" and item.verification_status in ("confirmed", "edited"):
         data = json.loads(item.structured_json or "{}")
         brand = (data.get("brand_name") or "").strip()
@@ -454,27 +457,33 @@ def verify_extracted_item(
                 .first()
             )
             parsed_sched = parse_frequency_shorthand(data.get("frequency_raw"))
-            catalog_hit = _lookup_salt(db, brand)
+            norm = normalize_drug_name(db, brand)
             if not existing:
-                db.add(
-                    ActiveMedication(
-                        patient_id=doc.patient_id,
-                        source_item_id=item.id,
-                        source_document_id=doc.id,
-                        brand_name=brand,
-                        generic_salt=catalog_hit.generic_salt if catalog_hit else None,
-                        drug_class=catalog_hit.drug_class if catalog_hit else None,
-                        dosage=(data.get("dosage") or None),
-                        frequency_raw=(data.get("frequency_raw") or None),
-                        schedule_buckets_json=json.dumps(parsed_sched.schedule_buckets),
-                        plain_instructions=parsed_sched.plain_instructions,
-                        is_chronic=bool(data.get("is_chronic", True if not data.get("duration_days") else False)),
-                        is_active=True,
-                        is_unknown_salt=(catalog_hit is None),
-                        start_date=doc.doc_date,
-                    )
+                active_med = ActiveMedication(
+                    patient_id=doc.patient_id,
+                    source_item_id=item.id,
+                    source_document_id=doc.id,
+                    brand_name=brand,
+                    generic_salt=norm.generic_salt,
+                    drug_class=norm.drug_class,
+                    dosage=(data.get("dosage") or None),
+                    frequency_raw=(data.get("frequency_raw") or None),
+                    schedule_buckets_json=json.dumps(parsed_sched.schedule_buckets),
+                    plain_instructions=parsed_sched.plain_instructions,
+                    is_chronic=bool(data.get("is_chronic", True if not data.get("duration_days") else False)),
+                    is_active=True,
+                    is_unknown_salt=norm.is_unknown_salt,
+                    start_date=doc.doc_date,
                 )
+                db.add(active_med)
                 db.commit()
+                db.refresh(active_med)
+            else:
+                active_med = existing
+
+            # Run deterministic safety rules right after confirmation
+            evaluate_medication_conflicts(db, active_med)
+            detect_missing_chronic_meds(db, doc.id)
 
     # Update parent document status if all items are verified
     all_items = db.query(ExtractedItem).filter(ExtractedItem.document_id == doc.id).all()

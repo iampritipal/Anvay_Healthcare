@@ -184,3 +184,75 @@ class DocumentPrivacyUpdate(BaseModel):
 class VerifyItemRequest(BaseModel):
     action: Literal["confirm", "edit", "reject"]
     updated_structured: Optional[dict] = None
+
+
+# ---------------------------------------------------------------------------
+# PHASE 3: ACTIVE MEDS, HOME ROUTINE, TIMELINE, CONFLICTS, & LAB TRENDS
+# ---------------------------------------------------------------------------
+class ActiveMedicationResponse(BaseModel):
+    id: int
+    patient_id: int
+    source_item_id: Optional[int] = None
+    source_document_id: Optional[int] = None
+    brand_name: str
+    generic_salt: Optional[str] = None
+    drug_class: Optional[str] = None
+    dosage: Optional[str] = None
+    frequency_raw: Optional[str] = None
+    schedule_buckets: list[str]
+    plain_instructions: Optional[str] = None
+    is_chronic: bool
+    is_active: bool
+    is_unknown_salt: bool
+    start_date: Optional[date] = None
+
+
+class ConflictResponse(BaseModel):
+    id: int
+    patient_id: int
+    doc_a_id: Optional[int] = None
+    doc_b_id: Optional[int] = None
+    conflict_type: str
+    severity: str
+    title: str
+    explanation: str
+    doctor_question: str
+    status: str
+    created_at: datetime
+
+
+class ConflictStatusUpdate(BaseModel):
+    status: Literal["unresolved", "on_visit_card", "resolved"]
+
+
+class HomeTodayResponse(BaseModel):
+    pending_verification_count: int
+    unresolved_conflict_count: int
+    routine_buckets: dict[str, list[dict]]
+    follow_ups: list[dict]
+    active_conflicts: list[ConflictResponse]
+
+
+class TimelineEntryResponse(BaseModel):
+    entry_id: str
+    entry_type: str
+    title: str
+    subtitle: str
+    event_date: str
+    is_private: bool
+    is_urgent: bool
+    badge: str
+    document_id: Optional[int] = None
+
+
+class LabTrendResponse(BaseModel):
+    test_name: str
+    unit: str
+    reference_range: str
+    latest_value: str
+    latest_date: str
+    latest_range_status: str
+    delta_value: Optional[float] = None
+    delta_summary: Optional[str] = None
+    doctor_question: str
+    readings: list[dict]

@@ -38,6 +38,7 @@ from app.security import (
     verify_password,
 )
 from app.seed import run_seed
+from app.routers import care as care_router
 from app.routers import documents as documents_router
 
 
@@ -66,8 +67,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount Phase 2 Document Upload, Verbal Notes, & Verification Queue router
+# Mount Phase 2 & Phase 3 routers
 app.include_router(documents_router.router)
+app.include_router(care_router.router)
 
 
 def _format_profile(profile: PatientProfile) -> PatientProfileResponse:
