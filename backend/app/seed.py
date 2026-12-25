@@ -10,10 +10,21 @@ Demo Accounts (for quick testing & Microsoft interview demos):
 """
 
 import json
+import sys
+from datetime import date
 from sqlalchemy.orm import Session
 
 from app.database import Base, SessionLocal, engine
-from app.models import CaregiverPermission, DrugSaltCatalog, PatientProfile, User
+from app.models import (
+    ActiveMedication,
+    CaregiverPermission,
+    Document,
+    DrugSaltCatalog,
+    ExtractedItem,
+    PatientProfile,
+    SymptomLog,
+    User,
+)
 from app.security import hash_password
 
 # Tuple format:
@@ -265,8 +276,189 @@ def run_seed(db: Session) -> dict:
     return {"added_drugs": added_drugs, "total_drugs": total_drugs}
 
 
+def seed_demo_journey(db: Session) -> dict:
+    """
+    Populates a realistic longitudinal demo journey for Ramesh Sharma (idempotent).
+    Kept separate from `run_seed()` so automated unit tests always start clean!
+
+    Includes:
+      - Jan Rx (Glycomet 500, Atorva 10, Telma 40 + Repeat KFT follow-up)
+      - Mar Rx (Cetapin XR 500 -> Duplicate Metformin! + Rosuvas 10 -> Statin overlap!)
+      - 1 blurry pending item (Ecosprin 75, 64% confidence) in the Verification Queue
+      - Jan & Apr Lab Reports (HbA1c 8.2% -> 7.4%, FBS 152 -> 138 mg/dL)
+      - 1 Private verbal note (hidden from Caregiver Priya by default!)
+      - 1 logged symptom
+    """
+    from app.services.conflict_engine import evaluate_medication_conflicts
+    from app.services.salt_normalizer import normalize_drug_name
+    from app.services.shorthand_parser import parse_frequency_shorthand
+
+    seed_demo_users(db)
+    seed_drug_catalog(db)
+
+    ramesh = db.query(User).filter(User.email == "ramesh@anvay.demo").first()
+    if not ramesh:
+        return {"skipped": True}
+
+    # Skip if demo documents already seeded
+    if db.query(Document).filter(Document.patient_id == ramesh.id).count() > 0:
+        return {"seeded": False, "reason": "demo journey already exists"}
+
+    def _add_med(doc: Document, brand: str, dose: str, freq: str, quote: str, chronic: bool = True):
+        item = ExtractedItem(
+            document_id=doc.id,
+            item_type="medication",
+            structured_json=json.dumps({
+                "brand_name": brand,
+                "dosage": dose,
+                "frequency_raw": freq,
+                "is_chronic": chronic,
+            }),
+            source_quote=quote,
+            confidence=0.95,
+            verification_status="confirmed",
+            verified_by=ramesh.id,
+        )
+        db.add(item)
+        db.commit()
+        db.refresh(item)
+
+        norm = normalize_drug_name(db, brand)
+        sched = parse_frequency_shorthand(freq)
+        med = ActiveMedication(
+            patient_id=ramesh.id,
+            source_item_id=item.id,
+            source_document_id=doc.id,
+            brand_name=brand,
+            generic_salt=norm.generic_salt,
+            drug_class=norm.drug_class,
+            dosage=dose,
+            frequency_raw=freq,
+            schedule_buckets_json=json.dumps(sched.schedule_buckets),
+            plain_instructions=sched.plain_instructions,
+            is_chronic=chronic,
+            is_active=True,
+            is_unknown_salt=norm.is_unknown_salt,
+            start_date=doc.doc_date,
+        )
+        db.add(med)
+        db.commit()
+        db.refresh(med)
+        evaluate_medication_conflicts(db, med)
+
+    # Doc 1: January Heart Clinic Prescription
+    doc_jan = Document(
+        patient_id=ramesh.id, uploaded_by=ramesh.id, title="January Heart Clinic Rx",
+        doc_type="prescription", doc_date=date(2026, 1, 10), source_name="City Heart Clinic",
+        status="verified", is_private=False,
+    )
+    db.add(doc_jan); db.commit(); db.refresh(doc_jan)
+    _add_med(doc_jan, "Glycomet 500", "500mg", "1-0-1 AC", "Tab. Glycomet 500mg — 1-0-1 before food")
+    _add_med(doc_jan, "Atorva 10", "10mg", "0-0-1 HS", "Tab. Atorva 10mg — 0-0-1 at bedtime")
+    _add_med(doc_jan, "Telma 40", "40mg", "1-0-0 PC", "Tab. Telma 40mg — 1-0-0 morning after breakfast")
+    db.add(ExtractedItem(
+        document_id=doc_jan.id, item_type="follow_up",
+        structured_json=json.dumps({"task": "Repeat Kidney Function Test (KFT)", "due_hint": "after 10 days"}),
+        source_quote="Adv: Repeat KFT after 10 days", confidence=0.92,
+        verification_status="confirmed", verified_by=ramesh.id,
+    ))
+    db.commit()
+
+    # Doc 2: March Specialty Hospital Prescription (introduces REAL conflicts + 1 blurry pending item!)
+    doc_mar = Document(
+        patient_id=ramesh.id, uploaded_by=ramesh.id, title="March Specialty Hospital Rx",
+        doc_type="prescription", doc_date=date(2026, 3, 15), source_name="Metro Specialty Hospital",
+        status="processed", is_private=False,
+    )
+    db.add(doc_mar); db.commit(); db.refresh(doc_mar)
+    _add_med(doc_mar, "Cetapin XR 500", "500mg", "1-0-1 PC", "Tab. Cetapin XR 500 — 1-0-1 after meals")
+    _add_med(doc_mar, "Rosuvas 10", "10mg", "0-0-1 HS", "Tab. Rosuvas 10 — 0-0-1 bedtime")
+    # Blurry pending item waiting for human confirmation!
+    db.add(ExtractedItem(
+        document_id=doc_mar.id, item_type="medication",
+        structured_json=json.dumps({
+            "brand_name": "Ecosprin 75",
+            "dosage": "75mg",
+            "frequency_raw": "0-1-0 PC",
+            "is_chronic": True,
+        }),
+        source_quote="Tab Ecospr?n 7?mg OD after lunch (handwriting unclear)",
+        confidence=0.64,
+        verification_status="pending",
+    ))
+    db.commit()
+
+    # Doc 3: January Lab Report (Thyrocare)
+    lab_jan = Document(
+        patient_id=ramesh.id, uploaded_by=ramesh.id, title="January Blood Panel",
+        doc_type="lab_report", doc_date=date(2026, 1, 12), source_name="Thyrocare",
+        status="verified", is_private=False,
+    )
+    db.add(lab_jan); db.commit(); db.refresh(lab_jan)
+    db.add_all([
+        ExtractedItem(
+            document_id=lab_jan.id, item_type="lab_result",
+            structured_json=json.dumps({"test_name": "Glycosylated Hemoglobin", "value": "8.2", "unit": "%", "reference_range": "< 5.7%"}),
+            source_quote="Glycosylated Hemoglobin (HbA1c): 8.2 %", confidence=0.98,
+            verification_status="confirmed", verified_by=ramesh.id,
+        ),
+        ExtractedItem(
+            document_id=lab_jan.id, item_type="lab_result",
+            structured_json=json.dumps({"test_name": "FBS", "value": "152", "unit": "mg/dL", "reference_range": "70-100"}),
+            source_quote="Fasting Blood Sugar (FBS): 152 mg/dL", confidence=0.97,
+            verification_status="confirmed", verified_by=ramesh.id,
+        ),
+    ])
+    db.commit()
+
+    # Doc 4: April Lab Report (Dr. Lal PathLabs — different alias & layout!)
+    lab_apr = Document(
+        patient_id=ramesh.id, uploaded_by=ramesh.id, title="April Blood Panel",
+        doc_type="lab_report", doc_date=date(2026, 4, 12), source_name="Dr. Lal PathLabs",
+        status="verified", is_private=False,
+    )
+    db.add(lab_apr); db.commit(); db.refresh(lab_apr)
+    db.add_all([
+        ExtractedItem(
+            document_id=lab_apr.id, item_type="lab_result",
+            structured_json=json.dumps({"test_name": "HbA1c", "value": "7.4", "unit": "%", "reference_range": "< 5.7%"}),
+            source_quote="HbA1c: 7.4 %", confidence=0.99,
+            verification_status="confirmed", verified_by=ramesh.id,
+        ),
+        ExtractedItem(
+            document_id=lab_apr.id, item_type="lab_result",
+            structured_json=json.dumps({"test_name": "Fasting Blood Sugar", "value": "138", "unit": "mg/dL", "reference_range": "70-100"}),
+            source_quote="Fasting Glucose: 138 mg/dL", confidence=0.98,
+            verification_status="confirmed", verified_by=ramesh.id,
+        ),
+    ])
+    db.commit()
+
+    # Doc 5: Private Verbal Note (demonstrates RBAC hiding from Caregiver Priya!)
+    priv_note = Document(
+        patient_id=ramesh.id, uploaded_by=ramesh.id, title="Personal Counseling Follow-Up",
+        doc_type="verbal_note", doc_date=date(2026, 4, 18), source_name="Private Consultation",
+        raw_text="Sleep hygiene follow-up in 3 weeks.", status="verified", is_private=True,
+    )
+    db.add(priv_note); db.commit(); db.refresh(priv_note)
+
+    # 1 Normal symptom log
+    db.add(SymptomLog(
+        patient_id=ramesh.id,
+        symptom_text="Mild tiredness after evening walk",
+        is_red_flag=False,
+        caregiver_alert_sent=False,
+    ))
+    db.commit()
+
+    return {"seeded": True, "documents": 5}
+
+
 if __name__ == "__main__":
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as session:
         result = run_seed(session)
         print(f"Seed complete: {result}")
+        if "--demo-journey" in sys.argv:
+            journey = seed_demo_journey(session)
+            print(f"Demo journey: {journey}")
