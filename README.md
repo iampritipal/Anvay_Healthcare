@@ -105,7 +105,7 @@ Copy-Item backend\.env.example backend\.env
 Push-Location backend; .\venv\Scripts\python.exe -m app.seed --demo-journey; Pop-Location
 
 # Start the API server (interactive docs at http://localhost:8000/docs)
-backend\venv\Scripts\uvicorn.exe app.main:app --reload --app-dir backend
+backend\venv\Scripts\python.exe -m uvicorn app.main:app --reload --app-dir backend
 ```
 
 ### 2. Mobile + Web App (Expo)

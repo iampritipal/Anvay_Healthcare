@@ -108,9 +108,26 @@ def _extract_text_from_interactions_response(data: dict) -> str:
     if isinstance(data.get("output_text"), str) and data["output_text"].strip():
         return data["output_text"].strip()
 
-    outputs = data.get("outputs") or []
     text_parts: list[str] = []
-    for item in outputs:
+
+    # 1. Official Interactions API v1beta format: steps[i].content[j].text
+    for step in data.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        if step.get("type") == "thought":
+            continue
+        if isinstance(step.get("content"), list):
+            for part in step["content"]:
+                if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
+                    text_parts.append(part["text"])
+        elif isinstance(step.get("text"), str):
+            text_parts.append(step["text"])
+
+    if text_parts:
+        return "\n".join(text_parts).strip()
+
+    # 2. Alternate `outputs` shape
+    for item in data.get("outputs") or []:
         if not isinstance(item, dict):
             continue
         if item.get("type") == "text" and isinstance(item.get("text"), str):
@@ -125,9 +142,8 @@ def _extract_text_from_interactions_response(data: dict) -> str:
     if text_parts:
         return "\n".join(text_parts).strip()
 
-    # Fallback in case an endpoint returns candidates format
-    candidates = data.get("candidates") or []
-    for cand in candidates:
+    # 3. Fallback in case an endpoint returns generateContent `candidates` format
+    for cand in data.get("candidates") or []:
         content = cand.get("content") or {}
         for part in content.get("parts") or []:
             if isinstance(part, dict) and isinstance(part.get("text"), str):
