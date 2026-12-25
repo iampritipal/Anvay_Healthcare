@@ -56,6 +56,9 @@ class ExtractionResult(BaseModel):
 def _build_extraction_prompt(doc_type: str, extra_text: str = "") -> str:
     base_rules = """
 You are a careful medical document extraction assistant for Anvay.
+You support ANY disease or medical specialty (diabetes, cardiac, liver/LFT, kidney/KFT,
+CBC/hematology, thyroid, respiratory, infectious disease like dengue/malaria/typhoid,
+orthopedics, dermatology, neurology, pathology, urine/culture, discharge summaries).
 Your job is ONLY to extract facts explicitly written in the input—NEVER diagnose,
 NEVER guess unreadable doses, and NEVER invent medicines or values.
 
@@ -82,10 +85,10 @@ Rules for `structured` based on `item_type`:
   }
 - For "lab_result":
   {
-    "test_name": "string (e.g. HbA1c, Fasting Blood Sugar, Hemoglobin)",
-    "value": "numeric value as string (e.g. 7.4)",
-    "unit": "string (e.g. %, mg/dL, g/dL)",
-    "reference_range": "string (e.g. < 5.7%, 70-100)"
+    "test_name": "string (exact test name, e.g. HbA1c, SGPT, Platelets, Dengue NS1, CRP, TSH)",
+    "value": "exact numeric OR qualitative value as string (e.g. 7.4, Positive, Negative, Non-reactive)",
+    "unit": "string (e.g. %, mg/dL, g/dL, U/L, /uL, or empty for qualitative tests)",
+    "reference_range": "string (e.g. < 5.7%, 70-100, Negative)"
   }
 - For "follow_up":
   {

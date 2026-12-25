@@ -1,36 +1,40 @@
-// theme.js — Intentional clinical design system for Anvay
-// Palette: calm medical teal + warm paper off-white + high-contrast ink (WCAG AA+)
+// theme.js — Sky blue, crisp white, lime & deep black health-app design system
+// Inspired by modern minimalist schedule-first healthcare UI
 export const COLORS = {
-  primary: "#0B6E69",       // Trustworthy deep clinical teal
-  primaryDark: "#08524E",
-  primaryLight: "#D7F3EF",
-  primarySoft: "#F0FAF8",
+  primary: "#2589F5",       // Crisp sky blue
+  primaryDark: "#1466C3",
+  primaryLight: "#E6F2FF",
+  primarySoft: "#F2F8FF",
 
-  bg: "#F5F8F7",            // Calm clinical canvas
+  accentLime: "#C8F542",    // Vibrant lime highlight
+  accentLimeSoft: "#F2FCE0",
+  inkBlack: "#0F1419",      // High-contrast jet black
+
+  bg: "#F3F7FB",            // Cool airy sky-tinted canvas
   surface: "#FFFFFF",
-  surfaceMuted: "#F1F5F4",
-  border: "#DCE5E3",
-  borderStrong: "#C3D2CE",
+  surfaceMuted: "#EEF3F8",
+  border: "#E1E9F2",
+  borderStrong: "#C8D6E5",
 
-  text: "#14212B",          // High-contrast ink
-  textMuted: "#4E616E",
-  textLight: "#6B7D8A",
+  text: "#0F1419",
+  textMuted: "#52606D",
+  textLight: "#7B8794",
 
-  success: "#146C43",
-  successBg: "#E6F4EC",
-  successBorder: "#A3D9BA",
+  success: "#157A3D",
+  successBg: "#E6F7EC",
+  successBorder: "#9ADCB2",
 
-  warning: "#9A4E06",
-  warningBg: "#FEF4E4",
-  warningBorder: "#E8A94F",
+  warning: "#9A5B00",
+  warningBg: "#FFF5E0",
+  warningBorder: "#F0B95B",
 
-  danger: "#A61B1B",
+  danger: "#C62828",
   dangerBg: "#FDECEC",
-  dangerBorder: "#E57373",
+  dangerBorder: "#EC8C8C",
 
-  info: "#184E8E",
-  infoBg: "#E8F1FC",
-  infoBorder: "#9EC2EC",
+  info: "#1466C3",
+  infoBg: "#E6F2FF",
+  infoBorder: "#A3CCFA",
 };
 
 export const SPACING = {
@@ -43,17 +47,17 @@ export const SPACING = {
 };
 
 export const RADIUS = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
+  sm: 10,
+  md: 14,
+  lg: 20,
+  xl: 26,
   pill: 999,
 };
 
 export const TYPOGRAPHY = {
-  hero: { fontSize: 32, fontWeight: "800", lineHeight: 38, letterSpacing: -0.5, color: COLORS.text },
-  h1: { fontSize: 23, fontWeight: "800", lineHeight: 30, letterSpacing: -0.3, color: COLORS.text },
-  h2: { fontSize: 16, fontWeight: "800", lineHeight: 22, color: COLORS.text },
+  hero: { fontSize: 34, fontWeight: "900", lineHeight: 40, letterSpacing: -0.7, color: COLORS.inkBlack },
+  h1: { fontSize: 25, fontWeight: "800", lineHeight: 31, letterSpacing: -0.4, color: COLORS.inkBlack },
+  h2: { fontSize: 16, fontWeight: "800", lineHeight: 22, color: COLORS.inkBlack },
   body: { fontSize: 15, fontWeight: "400", lineHeight: 22, color: COLORS.text },
   bodyMuted: { fontSize: 13.5, fontWeight: "400", lineHeight: 20, color: COLORS.textMuted },
   label: { fontSize: 12.5, fontWeight: "700", lineHeight: 17, color: COLORS.textMuted },
@@ -61,11 +65,11 @@ export const TYPOGRAPHY = {
 };
 
 export const SHADOW = {
-  shadowColor: "#0B3B38",
-  shadowOffset: { width: 0, height: 3 },
+  shadowColor: "#0F1419",
+  shadowOffset: { width: 0, height: 6 },
   shadowOpacity: 0.06,
-  shadowRadius: 10,
-  elevation: 2,
+  shadowRadius: 16,
+  elevation: 3,
 };
 
 export const BUCKET_LABELS = {

@@ -116,19 +116,26 @@ export default function App() {
         {tab === "care" ? <VisitCardCaregiverScreen user={user} lang={lang} /> : null}
       </View>
 
-      {/* Rule 7: Predictable Fixed Bottom Navigation Bar (large tap targets!) */}
-      <View style={styles.tabBar}>
-        {TABS.map((item) => {
-          const active = tab === item.key;
-          return (
-            <TouchableOpacity key={item.key} onPress={() => navigateTo(item.key)} style={styles.tabBtn}>
-              <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
-              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                {t(lang, item.labelKey)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+      {/* Sleek Pill Bottom Navigation Bar (Jet Black + Lime active pill) */}
+      <View style={styles.tabWrap}>
+        <View style={styles.tabBar}>
+          {TABS.map((item) => {
+            const active = tab === item.key;
+            return (
+              <TouchableOpacity
+                key={item.key}
+                onPress={() => navigateTo(item.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[styles.tabBtn, active && styles.tabBtnActive]}
+              >
+                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
+                  {t(lang, item.labelKey)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -190,38 +197,40 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
+  tabWrap: {
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    paddingTop: 6,
+    backgroundColor: COLORS.bg,
+  },
   tabBar: {
     flexDirection: "row",
-    backgroundColor: COLORS.surface,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingBottom: 10,
-    paddingTop: 6,
+    backgroundColor: COLORS.inkBlack,
+    borderRadius: 999,
+    padding: 6,
+    gap: 4,
+    maxWidth: 680,
+    width: "100%",
+    alignSelf: "center",
   },
   tabBtn: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 44,
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 4,
+    paddingHorizontal: 6,
   },
-  tabIndicator: {
-    width: 24,
-    height: 3,
-    borderRadius: 99,
-    backgroundColor: "transparent",
-    marginBottom: 4,
-  },
-  tabIndicatorActive: {
-    backgroundColor: COLORS.primary,
+  tabBtnActive: {
+    backgroundColor: COLORS.accentLime,
   },
   tabLabel: {
     fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.textLight,
+    fontWeight: "700",
+    color: "#B8C4D0",
   },
   tabLabelActive: {
-    color: COLORS.primaryDark,
-    fontWeight: "800",
+    color: COLORS.inkBlack,
+    fontWeight: "900",
   },
 });

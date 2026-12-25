@@ -14,22 +14,59 @@ from sqlalchemy.orm import Session
 
 from app.models import Document, ExtractedItem
 
-# Canonical test name -> common lab aliases (lowercase)
+# Canonical test name -> common lab aliases (lowercase) across ANY medical specialty
 _LAB_ALIASES: dict[str, list[str]] = {
+    # Diabetes / Metabolic
     "HbA1c": ["hba1c", "hb a1c", "a1c", "glycosylated hemoglobin", "glycated hemoglobin"],
     "Fasting Blood Sugar": ["fbs", "fasting blood sugar", "fasting glucose", "blood sugar fasting", "fbg"],
     "Post-Prandial Blood Sugar": ["ppbs", "pp blood sugar", "post prandial glucose", "pp glucose"],
+    "Random Blood Sugar": ["rbs", "random blood sugar", "random glucose"],
+    # CBC / Hematology
     "Hemoglobin": ["hb", "hemoglobin", "haemoglobin"],
+    "WBC Count": ["wbc", "total leukocyte count", "tlc", "white blood cell", "leucocyte count"],
+    "RBC Count": ["rbc", "red blood cell", "erythrocyte count"],
+    "Platelet Count": ["platelet", "platelets", "plt", "platelet count"],
+    "Hematocrit (PCV)": ["pcv", "hematocrit", "haematocrit", "hct"],
+    # Kidney Function (KFT / RFT)
     "Serum Creatinine": ["creatinine", "serum creatinine", "s. creatinine", "s creatinine"],
+    "Blood Urea": ["blood urea", "urea", "serum urea"],
+    "BUN": ["bun", "blood urea nitrogen"],
+    "Uric Acid": ["uric acid", "serum uric acid"],
+    "eGFR": ["egfr", "estimated gfr"],
+    # Liver Function (LFT)
+    "SGOT (AST)": ["sgot", "ast", "aspartate aminotransferase"],
+    "SGPT (ALT)": ["sgpt", "alt", "alanine aminotransferase"],
+    "Alkaline Phosphatase (ALP)": ["alp", "alkaline phosphatase"],
+    "Total Bilirubin": ["total bilirubin", "bilirubin total", "t. bilirubin"],
+    "Direct Bilirubin": ["direct bilirubin", "bilirubin direct", "conjugated bilirubin"],
+    "Serum Albumin": ["albumin", "serum albumin"],
+    # Lipids / Cardiac
     "Total Cholesterol": ["total cholesterol", "cholesterol total", "cholesterol"],
     "LDL Cholesterol": ["ldl", "ldl cholesterol", "ldl-c"],
     "HDL Cholesterol": ["hdl", "hdl cholesterol", "hdl-c"],
     "Triglycerides": ["triglycerides", "tg", "serum triglycerides"],
+    "Troponin I": ["troponin", "troponin i", "trop-i", "hs-troponin"],
+    # Electrolytes & Minerals
+    "Sodium": ["sodium", "serum sodium", "na+"],
+    "Potassium": ["potassium", "serum potassium", "k+"],
+    "Calcium": ["calcium", "serum calcium", "total calcium"],
+    # Thyroid & Vitamins
     "TSH": ["tsh", "thyroid stimulating hormone"],
-    "eGFR": ["egfr", "estimated gfr"],
+    "Free T3": ["free t3", "ft3"],
+    "Free T4": ["free t4", "ft4"],
     "Vitamin D": ["vitamin d", "25-oh vitamin d", "vit d", "25 oh vit d"],
     "Vitamin B12": ["vitamin b12", "vit b12", "b12"],
+    "Ferritin": ["ferritin", "serum ferritin"],
+    # Inflammation / Infection
+    "CRP": ["crp", "c-reactive protein", "c reactive protein", "hs-crp"],
+    "ESR": ["esr", "erythrocyte sedimentation rate"],
+    "Dengue NS1": ["dengue ns1", "ns1 antigen", "ns1"],
+    "Widal Test": ["widal", "widal test"],
+    "Malaria Antigen": ["malaria antigen", "malaria parasite", "mp"],
 }
+
+_NEGATIVE_QUAL_RE = re.compile(r"\b(?:negative|non[\s-]*reactive|not\s+detected|absent|normal)\b", re.IGNORECASE)
+_POSITIVE_QUAL_RE = re.compile(r"\b(?:positive|reactive|detected|present|abnormal|elevated|high)\b", re.IGNORECASE)
 
 _NUMBER_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
 _RANGE_HYPHEN_RE = re.compile(r"(\d+(?:\.\d+)?)\s*[-–to]+\s*(\d+(?:\.\d+)?)")
@@ -92,6 +129,23 @@ def evaluate_reference_range(value: Optional[float], reference_range: Optional[s
     return "unknown"
 
 
+def evaluate_qualitative_result(raw_value: Optional[str]) -> str:
+    """
+    Handles non-numeric lab findings for ANY disease (e.g. Dengue, Malaria, Typhoid,
+    urine/culture/pathology reports): Positive/Reactive/Detected vs Negative/Non-reactive.
+    """
+    if raw_value is None:
+        return "unknown"
+    text = str(raw_value).strip()
+    if not text:
+        return "unknown"
+    if _NEGATIVE_QUAL_RE.search(text):
+        return "within_range"
+    if _POSITIVE_QUAL_RE.search(text):
+        return "above_range"
+    return "unknown"
+
+
 def compute_lab_trends(
     db: Session,
     patient_id: int,
@@ -122,7 +176,11 @@ def compute_lab_trends(
         num_val = parse_numeric_value(data.get("value"))
         unit = (data.get("unit") or "").strip()
         ref_range = (data.get("reference_range") or "").strip()
-        range_status = evaluate_reference_range(num_val, ref_range)
+        range_status = (
+            evaluate_reference_range(num_val, ref_range)
+            if num_val is not None
+            else evaluate_qualitative_result(data.get("value"))
+        )
 
         point = {
             "item_id": item.id,
