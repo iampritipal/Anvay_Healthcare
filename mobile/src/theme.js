@@ -1,38 +1,70 @@
-// theme.js — Warm, accessible healthcare design system for Anvay
+// theme.js — Intentional clinical design system for Anvay
+// Palette: calm medical teal + warm paper off-white + high-contrast ink (WCAG AA+)
 export const COLORS = {
-  primary: "#0F766E",       // Deep calming teal
-  primaryDark: "#115E59",
-  primaryLight: "#CCFBF1",
-  primarySoft: "#F0FDFA",
+  primary: "#0B6E69",       // Trustworthy deep clinical teal
+  primaryDark: "#08524E",
+  primaryLight: "#D7F3EF",
+  primarySoft: "#F0FAF8",
 
-  bg: "#F4F7F6",            // Clean soft off-white
+  bg: "#F5F8F7",            // Calm clinical canvas
   surface: "#FFFFFF",
-  border: "#E2E8F0",
+  surfaceMuted: "#F1F5F4",
+  border: "#DCE5E3",
+  borderStrong: "#C3D2CE",
 
-  text: "#0F172A",
-  textMuted: "#475569",
-  textLight: "#64748B",
+  text: "#14212B",          // High-contrast ink
+  textMuted: "#4E616E",
+  textLight: "#6B7D8A",
 
-  success: "#15803D",
-  successBg: "#DCFCE7",
+  success: "#146C43",
+  successBg: "#E6F4EC",
+  successBorder: "#A3D9BA",
 
-  warning: "#B45309",
-  warningBg: "#FEF3C7",
-  warningBorder: "#F59E0B",
+  warning: "#9A4E06",
+  warningBg: "#FEF4E4",
+  warningBorder: "#E8A94F",
 
-  danger: "#B91C1C",
-  dangerBg: "#FEE2E2",
-  dangerBorder: "#EF4444",
+  danger: "#A61B1B",
+  dangerBg: "#FDECEC",
+  dangerBorder: "#E57373",
 
-  info: "#1D4ED8",
-  infoBg: "#DBEAFE",
+  info: "#184E8E",
+  infoBg: "#E8F1FC",
+  infoBorder: "#9EC2EC",
+};
+
+export const SPACING = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
+};
+
+export const RADIUS = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  pill: 999,
+};
+
+export const TYPOGRAPHY = {
+  hero: { fontSize: 32, fontWeight: "800", lineHeight: 38, letterSpacing: -0.5, color: COLORS.text },
+  h1: { fontSize: 23, fontWeight: "800", lineHeight: 30, letterSpacing: -0.3, color: COLORS.text },
+  h2: { fontSize: 16, fontWeight: "800", lineHeight: 22, color: COLORS.text },
+  body: { fontSize: 15, fontWeight: "400", lineHeight: 22, color: COLORS.text },
+  bodyMuted: { fontSize: 13.5, fontWeight: "400", lineHeight: 20, color: COLORS.textMuted },
+  label: { fontSize: 12.5, fontWeight: "700", lineHeight: 17, color: COLORS.textMuted },
+  caption: { fontSize: 11.5, fontWeight: "600", lineHeight: 16, color: COLORS.textLight },
 };
 
 export const SHADOW = {
-  shadowColor: "#0F172A",
-  shadowOffset: { width: 0, height: 2 },
+  shadowColor: "#0B3B38",
+  shadowOffset: { width: 0, height: 3 },
   shadowOpacity: 0.06,
-  shadowRadius: 8,
+  shadowRadius: 10,
   elevation: 2,
 };
 

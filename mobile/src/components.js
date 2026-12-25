@@ -1,10 +1,10 @@
 // components.js — Accessible, touch-safe reusable UI primitives for Anvay
 import React, { useState } from "react";
 import { ActivityIndicator, Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { COLORS, SHADOW } from "./theme";
+import { COLORS, RADIUS, SHADOW, SPACING, TYPOGRAPHY } from "./theme";
 import { LANG_OPTIONS } from "./strings";
 
-/** Cross-platform confirm dialog before destructive actions (reject / remove / reset). */
+/** Cross-platform confirm dialog before destructive actions (reject / remove / sign out). */
 export function confirmAction(title, message, onConfirm) {
   if (Platform.OS === "web" && typeof window !== "undefined" && typeof window.confirm === "function") {
     if (window.confirm(`${title}\n\n${message}`)) {
@@ -18,34 +18,44 @@ export function confirmAction(title, message, onConfirm) {
   ]);
 }
 
-export function Card({ children, style }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+export function Card({ children, variant = "default", style }) {
+  const variantStyle = {
+    default: null,
+    teal: { backgroundColor: COLORS.primarySoft, borderColor: COLORS.primaryLight },
+    warning: { backgroundColor: COLORS.warningBg, borderColor: COLORS.warningBorder },
+    danger: { backgroundColor: COLORS.dangerBg, borderColor: COLORS.dangerBorder },
+  }[variant];
+
+  return <View style={[styles.card, variantStyle, style]}>{children}</View>;
 }
 
 export function Badge({ label, tone = "info" }) {
   const palette = {
-    success: { bg: COLORS.successBg, fg: COLORS.success },
-    warning: { bg: COLORS.warningBg, fg: COLORS.warning },
-    danger: { bg: COLORS.dangerBg, fg: COLORS.danger },
-    info: { bg: COLORS.infoBg, fg: COLORS.info },
-    teal: { bg: COLORS.primaryLight, fg: COLORS.primaryDark },
-  }[tone] || { bg: COLORS.infoBg, fg: COLORS.info };
+    success: { bg: COLORS.successBg, fg: COLORS.success, border: COLORS.successBorder },
+    warning: { bg: COLORS.warningBg, fg: COLORS.warning, border: COLORS.warningBorder },
+    danger: { bg: COLORS.dangerBg, fg: COLORS.danger, border: COLORS.dangerBorder },
+    info: { bg: COLORS.infoBg, fg: COLORS.info, border: COLORS.infoBorder },
+    teal: { bg: COLORS.primaryLight, fg: COLORS.primaryDark, border: "#A7DFD7" },
+  }[tone] || { bg: COLORS.infoBg, fg: COLORS.info, border: COLORS.infoBorder };
 
   return (
-    <View style={[styles.badge, { backgroundColor: palette.bg }]}>
+    <View style={[styles.badge, { backgroundColor: palette.bg, borderColor: palette.border }]}>
       <Text style={[styles.badgeText, { color: palette.fg }]}>{label}</Text>
     </View>
   );
 }
 
-/** Rule 2: Minimum 48px touch target + clear Rule 8 loading spinner */
+/** Rule 2: Minimum 48px touch target + accessible role + Rule 8 loading spinner */
 export function PrimaryButton({ title, onPress, disabled, loading = false, color = COLORS.primary, style }) {
   const isDisabled = disabled || loading;
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={isDisabled}
-      activeOpacity={0.82}
+      activeOpacity={0.84}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={[
         styles.primaryBtn,
         { backgroundColor: isDisabled ? "#94A3B8" : color },
@@ -71,7 +81,17 @@ export function OutlineButton({ title, onPress, disabled, color = COLORS.primary
       onPress={onPress}
       disabled={disabled}
       activeOpacity={0.78}
-      style={[styles.outlineBtn, { borderColor: disabled ? "#CBD5E1" : color }, style]}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!disabled }}
+      style={[
+        styles.outlineBtn,
+        {
+          borderColor: disabled ? "#CBD5E1" : color,
+          backgroundColor: disabled ? "#F8FAFC" : COLORS.surface,
+        },
+        style,
+      ]}
     >
       <Text style={[styles.outlineBtnText, { color: disabled ? "#94A3B8" : color }]}>{title}</Text>
     </TouchableOpacity>
@@ -86,13 +106,18 @@ export function CollapsibleSection({ title, subtitle, defaultOpen = false, child
       <TouchableOpacity
         onPress={() => setOpen((o) => !o)}
         activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded: open }}
         style={styles.collapsibleHeader}
       >
         <View style={{ flex: 1 }}>
           <Text style={styles.collapsibleTitle}>{title}</Text>
           {subtitle ? <Text style={styles.collapsibleSub}>{subtitle}</Text> : null}
         </View>
-        <Text style={styles.chevron}>{open ? "▲" : "▼"}</Text>
+        <View style={styles.chevronPill}>
+          <Text style={styles.chevron}>{open ? "Hide" : "Show"}</Text>
+        </View>
       </TouchableOpacity>
       {open ? <View style={styles.collapsibleBody}>{children}</View> : null}
     </Card>
@@ -103,10 +128,13 @@ export function CollapsibleSection({ title, subtitle, defaultOpen = false, child
 export function EmptyState({ title, message, actionLabel, onAction }) {
   return (
     <Card style={styles.emptyCard}>
+      <View style={styles.emptyMark}>
+        <Text style={styles.emptyMarkText}>+</Text>
+      </View>
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyMsg}>{message}</Text>
       {actionLabel && onAction ? (
-        <PrimaryButton title={actionLabel} onPress={onAction} style={{ marginTop: 14, minWidth: 180 }} />
+        <PrimaryButton title={actionLabel} onPress={onAction} style={{ marginTop: 16, minWidth: 190 }} />
       ) : null}
     </Card>
   );
@@ -115,20 +143,27 @@ export function EmptyState({ title, message, actionLabel, onAction }) {
 /** Rule 9: Field-level inline error message directly under an input */
 export function FieldError({ message }) {
   if (!message) return null;
-  return <Text style={styles.fieldError}>{message}</Text>;
+  return (
+    <Text accessibilityRole="alert" style={styles.fieldError}>
+      {message}
+    </Text>
+  );
 }
 
 /** Rule 8: Clear status feedback banner for saving/saved/error */
 export function StatusBanner({ tone = "success", message }) {
   if (!message) return null;
   const map = {
-    success: { bg: COLORS.successBg, border: COLORS.success, fg: COLORS.success },
+    success: { bg: COLORS.successBg, border: COLORS.successBorder, fg: COLORS.success },
     danger: { bg: COLORS.dangerBg, border: COLORS.dangerBorder, fg: COLORS.danger },
-    info: { bg: COLORS.infoBg, border: COLORS.info, fg: COLORS.info },
+    info: { bg: COLORS.infoBg, border: COLORS.infoBorder, fg: COLORS.info },
   };
   const pal = map[tone] || map.info;
   return (
-    <View style={[styles.banner, { backgroundColor: pal.bg, borderColor: pal.border }]}>
+    <View
+      accessibilityRole={tone === "danger" ? "alert" : "text"}
+      style={[styles.banner, { backgroundColor: pal.bg, borderColor: pal.border }]}
+    >
       <Text style={[styles.bannerText, { color: pal.fg }]}>{message}</Text>
     </View>
   );
@@ -136,13 +171,16 @@ export function StatusBanner({ tone = "success", message }) {
 
 export function LangSwitcher({ lang, onChange }) {
   return (
-    <View style={styles.langRow}>
+    <View style={styles.langRow} accessibilityRole="tablist">
       {LANG_OPTIONS.map((opt) => {
         const active = opt.code === lang;
         return (
           <TouchableOpacity
             key={opt.code}
             onPress={() => onChange(opt.code)}
+            accessibilityRole="tab"
+            accessibilityLabel={`Switch language to ${opt.label}`}
+            accessibilityState={{ selected: active }}
             style={[styles.langPill, active && styles.langPillActive]}
           >
             <Text style={[styles.langText, active && styles.langTextActive]}>
@@ -167,8 +205,8 @@ export function SectionTitle({ children, right }) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
     marginBottom: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -178,15 +216,17 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
   },
   badgeText: {
     fontSize: 12,
     fontWeight: "700",
+    letterSpacing: 0.1,
   },
   primaryBtn: {
     minHeight: 48,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     paddingVertical: 13,
     paddingHorizontal: 18,
     alignItems: "center",
@@ -201,10 +241,11 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 15,
     fontWeight: "700",
+    letterSpacing: 0.1,
   },
   outlineBtn: {
     minHeight: 48,
-    borderRadius: 12,
+    borderRadius: RADIUS.md,
     borderWidth: 1.5,
     paddingVertical: 11,
     paddingHorizontal: 14,
@@ -220,75 +261,97 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   collapsibleHeader: {
-    minHeight: 54,
+    minHeight: 58,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
   },
   collapsibleTitle: {
+    ...TYPOGRAPHY.h2,
     fontSize: 15,
-    fontWeight: "800",
-    color: COLORS.text,
   },
   collapsibleSub: {
-    fontSize: 12,
-    color: COLORS.textMuted,
+    ...TYPOGRAPHY.caption,
     marginTop: 2,
   },
-  chevron: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: COLORS.primaryDark,
+  chevronPill: {
+    backgroundColor: COLORS.primarySoft,
+    borderColor: COLORS.primaryLight,
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     marginLeft: 10,
   },
+  chevron: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.primaryDark,
+  },
   collapsibleBody: {
-    paddingHorizontal: 16,
-    paddingBottom: 16,
+    paddingHorizontal: SPACING.lg,
+    paddingBottom: SPACING.lg,
     borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
+    borderTopColor: COLORS.surfaceMuted,
   },
   emptyCard: {
     alignItems: "center",
-    paddingVertical: 24,
-    paddingHorizontal: 18,
+    paddingVertical: 28,
+    paddingHorizontal: 20,
+    backgroundColor: COLORS.primarySoft,
+    borderColor: COLORS.primaryLight,
+  },
+  emptyMark: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  emptyMarkText: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: COLORS.primaryDark,
   },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: COLORS.text,
+    ...TYPOGRAPHY.h2,
     textAlign: "center",
   },
   emptyMsg: {
-    fontSize: 13,
-    color: COLORS.textMuted,
+    ...TYPOGRAPHY.bodyMuted,
     textAlign: "center",
     marginTop: 6,
-    lineHeight: 19,
+    maxWidth: 340,
   },
   fieldError: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: COLORS.danger,
     fontWeight: "700",
-    marginTop: 4,
+    marginTop: 5,
   },
   banner: {
-    borderRadius: 10,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
     marginTop: 10,
     marginBottom: 8,
   },
   bannerText: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: "700",
+    lineHeight: 19,
   },
   langRow: {
     flexDirection: "row",
-    backgroundColor: "#E2E8F0",
-    borderRadius: 999,
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     padding: 3,
     gap: 2,
   },
@@ -296,11 +359,12 @@ const styles = StyleSheet.create({
     minHeight: 34,
     justifyContent: "center",
     paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 999,
+    paddingHorizontal: 11,
+    borderRadius: RADIUS.pill,
   },
   langPillActive: {
     backgroundColor: COLORS.surface,
+    ...SHADOW,
   },
   langText: {
     fontSize: 12,
@@ -309,18 +373,16 @@ const styles = StyleSheet.create({
   },
   langTextActive: {
     color: COLORS.primaryDark,
-    fontWeight: "700",
+    fontWeight: "800",
   },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 12,
+    marginTop: 14,
     marginBottom: 8,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: COLORS.text,
+    ...TYPOGRAPHY.h2,
   },
 });

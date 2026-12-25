@@ -87,11 +87,16 @@ export default function App() {
           >
             <Text style={styles.backText}>‹ Back</Text>
           </TouchableOpacity>
-          <View>
-            <Text style={styles.brand}>Anvay</Text>
-            <Text style={styles.roleTag}>
-              {user.role === "caregiver" ? "Caregiver" : "Patient"} • {user.name.split(" ")[0]}
-            </Text>
+          <View style={styles.brandRow}>
+            <View style={styles.brandBadge}>
+              <Text style={styles.brandBadgeText}>अ</Text>
+            </View>
+            <View>
+              <Text style={styles.brand}>Anvay</Text>
+              <Text style={styles.roleTag}>
+                {user.role === "caregiver" ? "Caregiver" : "Patient"} • {user.name.split(" ")[0]}
+              </Text>
+            </View>
           </View>
         </View>
         <View style={styles.headerRight}>
@@ -157,6 +162,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   backText: { fontSize: 14, fontWeight: "800", color: COLORS.primaryDark },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  brandBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: COLORS.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandBadgeText: { fontSize: 17, fontWeight: "900", color: "#FFFFFF" },
   brand: { fontSize: 18, fontWeight: "900", color: COLORS.primaryDark },
   roleTag: { fontSize: 11, fontWeight: "600", color: COLORS.textLight },
   headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
