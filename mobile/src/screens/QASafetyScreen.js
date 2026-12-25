@@ -59,8 +59,8 @@ export default function QASafetyScreen({ lang }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.heading}>Ask Anvay & Symptom Safety</Text>
-      <Text style={styles.muted}>Emergency symptoms trigger deterministic safety alerts immediately—never AI guessing.</Text>
+      <Text style={styles.heading}>{t(lang, "qaHeading")}</Text>
+      <Text style={styles.muted}>{t(lang, "qaSub")}</Text>
 
       {error ? (
         <Card style={{ backgroundColor: COLORS.dangerBg, borderColor: COLORS.dangerBorder }}>
@@ -69,7 +69,7 @@ export default function QASafetyScreen({ lang }) {
       ) : null}
 
       {/* Section A: Symptom Check-In */}
-      <SectionTitle>Symptom Check-In</SectionTitle>
+      <SectionTitle>{t(lang, "symptomCheckIn")}</SectionTitle>
       <Card>
         <TextInput
           style={[styles.input, { height: 74, textAlignVertical: "top" }]}
@@ -126,7 +126,7 @@ export default function QASafetyScreen({ lang }) {
       ) : null}
 
       {/* Section B: Grounded Multilingual Q&A */}
-      <SectionTitle>Ask About Your Verified Records</SectionTitle>
+      <SectionTitle>{t(lang, "askVerified")}</SectionTitle>
       <Card>
         <TextInput
           style={[styles.input, { height: 74, textAlignVertical: "top" }]}

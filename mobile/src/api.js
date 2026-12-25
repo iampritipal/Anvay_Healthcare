@@ -55,3 +55,27 @@ export async function apiRequest(path, options = {}) {
 export function getProtectedFileUrl(documentId) {
   return `${apiBase}/documents/${documentId}/file`;
 }
+
+export async function openProtectedFile(documentId) {
+  const headers = {};
+  if (authToken) {
+    headers.Authorization = `Bearer ${authToken}`;
+  }
+  const response = await fetch(`${apiBase}/documents/${documentId}/file`, { headers });
+  if (!response.ok) {
+    let detail = `Could not open file (${response.status})`;
+    try {
+      const err = await response.json();
+      if (err && err.detail) detail = err.detail;
+    } catch {}
+    throw new Error(detail);
+  }
+  const blob = await response.blob();
+  if (typeof window !== "undefined" && window.URL && window.URL.createObjectURL) {
+    const objectUrl = window.URL.createObjectURL(blob);
+    window.open(objectUrl, "_blank", "noopener,noreferrer");
+    setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60000);
+    return objectUrl;
+  }
+  return null;
+}

@@ -1,12 +1,14 @@
 // UploadVerifyScreen.js — Screen 3: Document Upload, Verbal Notes, & Human Verification Queue
+// Includes inline Edit & authenticated protected-file opening (zero 401 errors!).
 import React, { useCallback, useEffect, useState } from "react";
-import { Linking, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
-import { apiRequest, getProtectedFileUrl } from "../api";
+import { apiRequest, openProtectedFile } from "../api";
 import { Badge, Card, OutlineButton, PrimaryButton, SectionTitle } from "../components";
+import { t } from "../strings";
 import { COLORS } from "../theme";
 
-export default function UploadVerifyScreen({ user }) {
+export default function UploadVerifyScreen({ user, lang }) {
   const [mode, setMode] = useState("upload"); // "upload" | "verbal"
   const [title, setTitle] = useState("");
   const [docType, setDocType] = useState("prescription");
@@ -15,6 +17,8 @@ export default function UploadVerifyScreen({ user }) {
   const [isPrivate, setIsPrivate] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [pending, setPending] = useState([]);
+  const [editingId, setEditingId] = useState(null);
+  const [editDraft, setEditDraft] = useState({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -71,7 +75,7 @@ export default function UploadVerifyScreen({ user }) {
       form.append("is_private", String(isPrivate));
 
       const doc = await apiRequest("/documents/upload", { method: "POST", body: form });
-      setMessage(`Extracted ${doc.item_count} items into the Verification Queue below. Please confirm before adding to your routine.`);
+      setMessage(`Extracted ${doc.item_count} items into the Verification Queue below.`);
       setSelectedFile(null);
       setTitle("");
       setSourceName("");
@@ -112,24 +116,50 @@ export default function UploadVerifyScreen({ user }) {
     }
   }
 
-  async function verifyItem(itemId, action) {
+  async function verifyItem(itemId, action, updatedStructured = null) {
     setError("");
     try {
+      const body = updatedStructured
+        ? { action, updated_structured: updatedStructured }
+        : { action };
       await apiRequest(`/items/${itemId}/verify`, {
         method: "POST",
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(body),
       });
-      setMessage(action === "confirm" ? "Confirmed! Conflict & allergy safety checks ran automatically." : "Item rejected.");
+      setEditingId(null);
+      setEditDraft({});
+      setMessage(
+        action === "reject"
+          ? "Item rejected."
+          : "Verified! Conflict & allergy safety checks ran automatically."
+      );
       await loadPending();
     } catch (err) {
       setError(err.message);
     }
   }
 
+  async function handleViewFile(docId) {
+    setError("");
+    try {
+      const url = await openProtectedFile(docId);
+      if (!url) {
+        setMessage("Authenticated file preview is supported in Expo Web browser mode.");
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function startEdit(item) {
+    setEditingId(item.id);
+    setEditDraft({ ...(item.structured || {}) });
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.heading}>Upload & Verification Queue</Text>
-      <Text style={styles.muted}>Nothing enters your active routine until you confirm it.</Text>
+      <Text style={styles.heading}>{t(lang, "uploadHeading")}</Text>
+      <Text style={styles.muted}>{t(lang, "uploadSub")}</Text>
 
       <View style={styles.modeRow}>
         <TouchableOpacity
@@ -142,7 +172,7 @@ export default function UploadVerifyScreen({ user }) {
           style={[styles.modeTab, mode === "verbal" && styles.modeTabActive]}
           onPress={() => setMode("verbal")}
         >
-          <Text style={[styles.modeText, mode === "verbal" && styles.modeTextActive]}>Verbal Note</Text>
+          <Text style={[styles.modeText, mode === "verbal" && styles.modeTextActive]}>{t(lang, "btnVerbal")}</Text>
         </TouchableOpacity>
       </View>
 
@@ -215,55 +245,127 @@ export default function UploadVerifyScreen({ user }) {
         />
       </Card>
 
-      <SectionTitle>Pending Human Verification ({pending.length})</SectionTitle>
+      <SectionTitle>{t(lang, "pendingHeading")} ({pending.length})</SectionTitle>
       {pending.length === 0 ? (
         <Card>
           <Text style={styles.muted}>All caught up! Zero unverified items waiting.</Text>
         </Card>
       ) : (
-        pending.map((item) => (
-          <Card key={item.id} style={item.confidence < 0.8 ? { borderColor: COLORS.warningBorder, borderWidth: 1.5 } : null}>
-            <View style={styles.rowBetween}>
-              <Badge label={item.item_type.replace("_", " ")} tone="teal" />
-              <Badge
-                label={`${Math.round(item.confidence * 100)}% confidence${item.confidence < 0.8 ? " • Check!" : ""}`}
-                tone={item.confidence < 0.8 ? "warning" : "success"}
-              />
-            </View>
-            <Text style={styles.itemTitle}>
-              {item.structured.brand_name || item.structured.test_name || item.structured.task || "Extracted Item"}
-              {item.structured.dosage ? ` — ${item.structured.dosage}` : ""}
-              {item.structured.value ? ` = ${item.structured.value} ${item.structured.unit || ""}` : ""}
-            </Text>
-            {item.structured.frequency_raw ? (
-              <Text style={styles.muted}>Timing code: {item.structured.frequency_raw}</Text>
-            ) : null}
-            {item.source_quote ? (
-              <View style={styles.quoteBox}>
-                <Text style={styles.quoteText}>Original snippet: "{item.source_quote}"</Text>
+        pending.map((item) => {
+          const isEditing = editingId === item.id;
+          return (
+            <Card key={item.id} style={item.confidence < 0.8 ? { borderColor: COLORS.warningBorder, borderWidth: 1.5 } : null}>
+              <View style={styles.rowBetween}>
+                <Badge label={item.item_type.replace("_", " ")} tone="teal" />
+                <Badge
+                  label={`${Math.round(item.confidence * 100)}% confidence${item.confidence < 0.8 ? " • Check!" : ""}`}
+                  tone={item.confidence < 0.8 ? "warning" : "success"}
+                />
               </View>
-            ) : null}
-            <Text style={styles.sourceMeta}>
-              From: {item.document_title} ({item.doc_date})
-            </Text>
-            <View style={styles.actionRow}>
-              <View style={{ flex: 1 }}>
-                <PrimaryButton title="Confirm" onPress={() => verifyItem(item.id, "confirm")} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <OutlineButton title="Reject" color={COLORS.danger} onPress={() => verifyItem(item.id, "reject")} />
-              </View>
-            </View>
-            {item.has_file ? (
-              <TouchableOpacity
-                onPress={() => Linking.openURL(getProtectedFileUrl(item.document_id))}
-                style={{ marginTop: 8 }}
-              >
-                <Text style={styles.fileLink}>View Original File (Protected API)</Text>
-              </TouchableOpacity>
-            ) : null}
-          </Card>
-        ))
+
+              {!isEditing ? (
+                <>
+                  <Text style={styles.itemTitle}>
+                    {item.structured.brand_name || item.structured.test_name || item.structured.task || "Extracted Item"}
+                    {item.structured.dosage ? ` — ${item.structured.dosage}` : ""}
+                    {item.structured.value ? ` = ${item.structured.value} ${item.structured.unit || ""}` : ""}
+                  </Text>
+                  {item.structured.frequency_raw ? (
+                    <Text style={styles.muted}>Timing code: {item.structured.frequency_raw}</Text>
+                  ) : null}
+                  {item.source_quote ? (
+                    <View style={styles.quoteBox}>
+                      <Text style={styles.quoteText}>Original snippet: "{item.source_quote}"</Text>
+                    </View>
+                  ) : null}
+                  <Text style={styles.sourceMeta}>
+                    From: {item.document_title} ({item.doc_date})
+                  </Text>
+                  <View style={styles.actionRow}>
+                    <View style={{ flex: 1 }}>
+                      <PrimaryButton title={t(lang, "confirm")} onPress={() => verifyItem(item.id, "confirm")} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <OutlineButton title={t(lang, "edit")} onPress={() => startEdit(item)} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <OutlineButton title={t(lang, "reject")} color={COLORS.danger} onPress={() => verifyItem(item.id, "reject")} />
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <View style={{ marginTop: 8 }}>
+                  {item.item_type === "medication" ? (
+                    <>
+                      <Text style={styles.label}>Medicine / Brand Name</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editDraft.brand_name || ""}
+                        onChangeText={(v) => setEditDraft((d) => ({ ...d, brand_name: v }))}
+                      />
+                      <Text style={styles.label}>Dosage</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editDraft.dosage || ""}
+                        onChangeText={(v) => setEditDraft((d) => ({ ...d, dosage: v }))}
+                      />
+                      <Text style={styles.label}>Timing Code (e.g. 1-0-1 AC, 0-0-1 HS)</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editDraft.frequency_raw || ""}
+                        onChangeText={(v) => setEditDraft((d) => ({ ...d, frequency_raw: v }))}
+                      />
+                    </>
+                  ) : item.item_type === "lab_result" ? (
+                    <>
+                      <Text style={styles.label}>Test Name</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editDraft.test_name || ""}
+                        onChangeText={(v) => setEditDraft((d) => ({ ...d, test_name: v }))}
+                      />
+                      <Text style={styles.label}>Value</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={String(editDraft.value || "")}
+                        onChangeText={(v) => setEditDraft((d) => ({ ...d, value: v }))}
+                      />
+                      <Text style={styles.label}>Unit</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editDraft.unit || ""}
+                        onChangeText={(v) => setEditDraft((d) => ({ ...d, unit: v }))}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.label}>Follow-Up Task</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editDraft.task || ""}
+                        onChangeText={(v) => setEditDraft((d) => ({ ...d, task: v }))}
+                      />
+                    </>
+                  )}
+                  <View style={styles.actionRow}>
+                    <View style={{ flex: 1 }}>
+                      <PrimaryButton title={t(lang, "saveChanges")} onPress={() => verifyItem(item.id, "edit", editDraft)} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <OutlineButton title={t(lang, "cancel")} onPress={() => setEditingId(null)} />
+                    </View>
+                  </View>
+                </View>
+              )}
+
+              {item.has_file ? (
+                <TouchableOpacity onPress={() => handleViewFile(item.document_id)} style={{ marginTop: 8 }}>
+                  <Text style={styles.fileLink}>{t(lang, "viewOriginal")}</Text>
+                </TouchableOpacity>
+              ) : null}
+            </Card>
+          );
+        })
       )}
     </ScrollView>
   );
@@ -302,6 +404,6 @@ const styles = StyleSheet.create({
   quoteBox: { backgroundColor: "#F1F5F9", borderRadius: 8, padding: 8, marginTop: 8 },
   quoteText: { fontSize: 12, color: COLORS.textMuted, fontStyle: "italic" },
   sourceMeta: { fontSize: 12, color: COLORS.textLight, marginTop: 6 },
-  actionRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+  actionRow: { flexDirection: "row", gap: 6, marginTop: 10 },
   fileLink: { fontSize: 12, fontWeight: "700", color: COLORS.info, textDecorationLine: "underline" },
 });

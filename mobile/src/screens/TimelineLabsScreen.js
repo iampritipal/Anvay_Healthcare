@@ -64,8 +64,8 @@ export default function TimelineLabsScreen({ user, lang }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.heading}>History & Lab Trends</Text>
-      <Text style={styles.muted}>Connected across hospitals, labs, and dates—with objective reference ranges.</Text>
+      <Text style={styles.heading}>{t(lang, "historyHeading")}</Text>
+      <Text style={styles.muted}>{t(lang, "historySub")}</Text>
 
       <View style={styles.modeRow}>
         <TouchableOpacity
@@ -73,7 +73,7 @@ export default function TimelineLabsScreen({ user, lang }) {
           onPress={() => setView("timeline")}
         >
           <Text style={[styles.modeText, view === "timeline" && styles.modeTextActive]}>
-            My Timeline ({timeline.length})
+            {t(lang, "myTimeline")} ({timeline.length})
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -81,7 +81,7 @@ export default function TimelineLabsScreen({ user, lang }) {
           onPress={() => setView("labs")}
         >
           <Text style={[styles.modeText, view === "labs" && styles.modeTextActive]}>
-            Lab Trends ({trends.length})
+            {t(lang, "labTrends")} ({trends.length})
           </Text>
         </TouchableOpacity>
       </View>
@@ -166,7 +166,7 @@ export default function TimelineLabsScreen({ user, lang }) {
               <View style={{ height: 10 }} />
               <View style={styles.btnRow}>
                 <OutlineButton
-                  title="Explain Simply"
+                  title={t(lang, "explainSimply")}
                   onPress={() => explainLab(latestPoint.item_id)}
                   style={{ flex: 1 }}
                 />

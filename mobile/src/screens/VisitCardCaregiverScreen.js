@@ -1,6 +1,6 @@
-// VisitCardCaregiverScreen.js — Screen 6: 1-Page Printable Doctor Visit Card + RBAC Caregiver Hub
+// VisitCardCaregiverScreen.js — Screen 6: 1-Page Printable Doctor Visit Card + Safety Profile + RBAC Caregiver Hub
 import React, { useCallback, useEffect, useState } from "react";
-import { Platform, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { apiRequest } from "../api";
 import { Badge, Card, OutlineButton, PrimaryButton, SectionTitle } from "../components";
 import { t } from "../strings";
@@ -11,20 +11,31 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
   const [card, setCard] = useState(null);
   const [cgDash, setCgDash] = useState(null);
   const [perms, setPerms] = useState([]);
+  const [profAge, setProfAge] = useState("");
+  const [profConditions, setProfConditions] = useState("");
+  const [profAllergies, setProfAllergies] = useState("");
+  const [profContactName, setProfContactName] = useState("");
+  const [profContactPhone, setProfContactPhone] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     setError("");
     try {
-      const [vc, cg, pm] = await Promise.all([
+      const [vc, cg, pm, prof] = await Promise.all([
         apiRequest("/visit-card"),
         apiRequest("/caregiver/dashboard"),
         apiRequest("/caregiver/permissions"),
+        apiRequest("/profile"),
       ]);
       setCard(vc);
       setCgDash(cg);
       setPerms(pm);
+      setProfAge(prof.age ? String(prof.age) : "");
+      setProfConditions((prof.chronic_conditions || []).join(", "));
+      setProfAllergies((prof.allergies || []).join(", "));
+      setProfContactName(prof.emergency_contact_name || "");
+      setProfContactPhone(prof.emergency_contact_phone || "");
     } catch (err) {
       setError(err.message);
     }
@@ -33,6 +44,27 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function saveProfile() {
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest("/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          age: profAge.trim() ? parseInt(profAge.trim(), 10) : null,
+          chronic_conditions: profConditions.split(",").map((s) => s.trim()).filter(Boolean),
+          allergies: profAllergies.split(",").map((s) => s.trim()).filter(Boolean),
+          emergency_contact_name: profContactName.trim() || null,
+          emergency_contact_phone: profContactPhone.trim() || null,
+        }),
+      });
+      setNotice("Safety profile saved! Allergy checks & Visit Card updated.");
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
 
   async function togglePermission(row, field) {
     setNotice("");
@@ -66,21 +98,21 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.heading}>Doctor Visit Card & Family Hub</Text>
+      <Text style={styles.heading}>{t(lang, "careHeading")}</Text>
 
       <View style={styles.modeRow}>
         <TouchableOpacity
           style={[styles.modeTab, subTab === "visit" && styles.modeTabActive]}
           onPress={() => setSubTab("visit")}
         >
-          <Text style={[styles.modeText, subTab === "visit" && styles.modeTextActive]}>1-Page Visit Card</Text>
+          <Text style={[styles.modeText, subTab === "visit" && styles.modeTextActive]}>{t(lang, "visitCardTab")}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.modeTab, subTab === "caregiver" && styles.modeTabActive]}
           onPress={() => setSubTab("caregiver")}
         >
           <Text style={[styles.modeText, subTab === "caregiver" && styles.modeTextActive]}>
-            Caregiver & Privacy
+            {t(lang, "caregiverTab")}
           </Text>
         </TouchableOpacity>
       </View>
@@ -183,6 +215,22 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
             </View>
           </Card>
 
+          <SectionTitle>{t(lang, "safetyProfile")}</SectionTitle>
+          <Card>
+            <Text style={styles.label}>Age</Text>
+            <TextInput style={styles.input} value={profAge} onChangeText={setProfAge} keyboardType="numeric" placeholder="e.g., 62" />
+            <Text style={styles.label}>Known Drug Allergies (comma-separated)</Text>
+            <TextInput style={styles.input} value={profAllergies} onChangeText={setProfAllergies} placeholder="e.g., Penicillin, Sulfa" />
+            <Text style={styles.label}>Chronic Conditions (comma-separated)</Text>
+            <TextInput style={styles.input} value={profConditions} onChangeText={setProfConditions} placeholder="e.g., Type 2 Diabetes, Hypertension" />
+            <Text style={styles.label}>Emergency Contact Name</Text>
+            <TextInput style={styles.input} value={profContactName} onChangeText={setProfContactName} placeholder="e.g., Priya Sharma (Daughter)" />
+            <Text style={styles.label}>Emergency Contact Phone</Text>
+            <TextInput style={styles.input} value={profContactPhone} onChangeText={setProfContactPhone} keyboardType="phone-pad" placeholder="+91-98000-00001" />
+            <View style={{ height: 12 }} />
+            <PrimaryButton title={t(lang, "saveProfile")} onPress={saveProfile} />
+          </Card>
+
           <SectionTitle>Granular RBAC Privacy Controls</SectionTitle>
           {perms.map((p) => (
             <Card key={p.id}>
@@ -234,6 +282,17 @@ const styles = StyleSheet.create({
   bigName: { fontSize: 20, fontWeight: "900", color: COLORS.text },
   cardHeading: { fontSize: 15, fontWeight: "800", color: COLORS.text, marginBottom: 4 },
   muted: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
+  label: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted, marginTop: 10, marginBottom: 4 },
+  input: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: COLORS.text,
+  },
   bullet: { fontSize: 13, color: COLORS.text, lineHeight: 20, marginBottom: 4 },
   okText: { color: COLORS.success, fontWeight: "700", fontSize: 13, marginBottom: 8 },
   alertBox: { backgroundColor: COLORS.dangerBg, borderRadius: 10, padding: 10, marginTop: 8, borderWidth: 1, borderColor: COLORS.dangerBorder },
