@@ -7,7 +7,7 @@ endpoint in `/docs`, and guarantee clean JSON responses.
 """
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
@@ -122,3 +122,65 @@ class DrugCatalogItem(BaseModel):
     allergy_group: Optional[str] = None
 
     model_config = {"from_attributes": True}
+
+
+# ---------------------------------------------------------------------------
+# PHASE 2: DOCUMENTS, VERBAL NOTES, & VERIFICATION QUEUE
+# ---------------------------------------------------------------------------
+class ExtractedItemResponse(BaseModel):
+    id: int
+    document_id: int
+    item_type: str
+    structured: dict
+    source_quote: Optional[str] = None
+    confidence: float
+    needs_verification: bool
+    verification_status: str
+    verified_at: Optional[datetime] = None
+
+
+class PendingItemResponse(ExtractedItemResponse):
+    document_title: str
+    doc_type: str
+    doc_date: date
+    has_file: bool
+
+
+class DocumentSummaryResponse(BaseModel):
+    id: int
+    patient_id: int
+    title: str
+    doc_type: str
+    doc_date: date
+    source_name: Optional[str] = None
+    mime_type: Optional[str] = None
+    is_private: bool
+    status: str
+    has_file: bool
+    item_count: int
+    pending_count: int
+    created_at: datetime
+
+
+class DocumentDetailResponse(DocumentSummaryResponse):
+    raw_text: Optional[str] = None
+    items: list[ExtractedItemResponse]
+    redactions_applied: dict[str, int] = Field(default_factory=dict)
+
+
+class VerbalNoteRequest(BaseModel):
+    title: str = Field(..., min_length=2, max_length=200)
+    note_text: str = Field(..., min_length=5, max_length=5000)
+    doc_date: Optional[str] = None
+    source_name: Optional[str] = None
+    is_private: bool = False
+    patient_id: Optional[int] = None
+
+
+class DocumentPrivacyUpdate(BaseModel):
+    is_private: bool
+
+
+class VerifyItemRequest(BaseModel):
+    action: Literal["confirm", "edit", "reject"]
+    updated_structured: Optional[dict] = None

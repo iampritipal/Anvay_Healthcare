@@ -38,6 +38,7 @@ from app.security import (
     verify_password,
 )
 from app.seed import run_seed
+from app.routers import documents as documents_router
 
 
 @asynccontextmanager
@@ -64,6 +65,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount Phase 2 Document Upload, Verbal Notes, & Verification Queue router
+app.include_router(documents_router.router)
 
 
 def _format_profile(profile: PatientProfile) -> PatientProfileResponse:
