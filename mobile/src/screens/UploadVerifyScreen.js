@@ -1,14 +1,26 @@
 // UploadVerifyScreen.js — Screen 3: Document Upload, Verbal Notes, & Human Verification Queue
-// Includes inline Edit & authenticated protected-file opening (zero 401 errors!).
+// Applies Rules 2 (large buttons), 4 (EmptyState), 6 (advanced privacy/meta collapsible),
+// 8 (loading + saved banners), 9 (inline FieldError), 10 (confirm before Reject).
 import React, { useCallback, useEffect, useState } from "react";
 import { Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { apiRequest, openProtectedFile } from "../api";
-import { Badge, Card, OutlineButton, PrimaryButton, SectionTitle } from "../components";
+import {
+  Badge,
+  Card,
+  CollapsibleSection,
+  confirmAction,
+  EmptyState,
+  FieldError,
+  OutlineButton,
+  PrimaryButton,
+  SectionTitle,
+  StatusBanner,
+} from "../components";
 import { t } from "../strings";
 import { COLORS } from "../theme";
 
-export default function UploadVerifyScreen({ user, lang }) {
+export default function UploadVerifyScreen({ user, lang, onNavigate }) {
   const [mode, setMode] = useState("upload"); // "upload" | "verbal"
   const [title, setTitle] = useState("");
   const [docType, setDocType] = useState("prescription");
@@ -17,18 +29,23 @@ export default function UploadVerifyScreen({ user, lang }) {
   const [isPrivate, setIsPrivate] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [pending, setPending] = useState([]);
+  const [loadingList, setLoadingList] = useState(true);
   const [editingId, setEditingId] = useState(null);
   const [editDraft, setEditDraft] = useState({});
   const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   const loadPending = useCallback(async () => {
+    setLoadingList(true);
     try {
       const items = await apiRequest("/items/pending");
       setPending(items);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoadingList(false);
     }
   }, []);
 
@@ -38,6 +55,7 @@ export default function UploadVerifyScreen({ user, lang }) {
 
   async function pickFile() {
     setError("");
+    setFieldErrors((e) => ({ ...e, file: undefined }));
     const result = await DocumentPicker.getDocumentAsync({
       type: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
       copyToCacheDirectory: true,
@@ -51,10 +69,11 @@ export default function UploadVerifyScreen({ user, lang }) {
   }
 
   async function handleUpload() {
-    if (!selectedFile) {
-      setError("Please pick a prescription/lab image or PDF first.");
-      return;
-    }
+    const errs = {};
+    if (!selectedFile) errs.file = "Please choose a prescription/lab image or PDF first.";
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setBusy(true);
     setError("");
     setMessage("");
@@ -75,7 +94,7 @@ export default function UploadVerifyScreen({ user, lang }) {
       form.append("is_private", String(isPrivate));
 
       const doc = await apiRequest("/documents/upload", { method: "POST", body: form });
-      setMessage(`Extracted ${doc.item_count} items into the Verification Queue below.`);
+      setMessage(`Saved! Extracted ${doc.item_count} items into the Verification Queue below.`);
       setSelectedFile(null);
       setTitle("");
       setSourceName("");
@@ -88,10 +107,11 @@ export default function UploadVerifyScreen({ user, lang }) {
   }
 
   async function handleVerbalNote() {
-    if (!noteText.trim()) {
-      setError("Enter the doctor's verbal advice first.");
-      return;
-    }
+    const errs = {};
+    if (!noteText.trim()) errs.noteText = "Please enter what the doctor advised verbally.";
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setBusy(true);
     setError("");
     setMessage("");
@@ -105,7 +125,7 @@ export default function UploadVerifyScreen({ user, lang }) {
           is_private: isPrivate,
         }),
       });
-      setMessage(`Saved verbal note (${doc.item_count} items queued for confirmation).`);
+      setMessage(`Saved verbal note! (${doc.item_count} items queued for confirmation.)`);
       setNoteText("");
       setTitle("");
       await loadPending();
@@ -118,6 +138,7 @@ export default function UploadVerifyScreen({ user, lang }) {
 
   async function verifyItem(itemId, action, updatedStructured = null) {
     setError("");
+    setMessage("");
     try {
       const body = updatedStructured
         ? { action, updated_structured: updatedStructured }
@@ -130,13 +151,23 @@ export default function UploadVerifyScreen({ user, lang }) {
       setEditDraft({});
       setMessage(
         action === "reject"
-          ? "Item rejected."
-          : "Verified! Conflict & allergy safety checks ran automatically."
+          ? "Item removed from your queue."
+          : "Saved & verified! Conflict & allergy safety checks ran automatically."
       );
       await loadPending();
     } catch (err) {
       setError(err.message);
     }
+  }
+
+  function confirmReject(item) {
+    const label =
+      item.structured.brand_name || item.structured.test_name || item.structured.task || "this item";
+    confirmAction(
+      "Reject Extracted Item?",
+      `Are you sure you want to reject "${label}"? It will not be added to your medical routine.`,
+      () => verifyItem(item.id, "reject")
+    );
   }
 
   async function handleViewFile(docId) {
@@ -164,20 +195,21 @@ export default function UploadVerifyScreen({ user, lang }) {
       <View style={styles.modeRow}>
         <TouchableOpacity
           style={[styles.modeTab, mode === "upload" && styles.modeTabActive]}
-          onPress={() => setMode("upload")}
+          onPress={() => { setMode("upload"); setFieldErrors({}); }}
         >
           <Text style={[styles.modeText, mode === "upload" && styles.modeTextActive]}>Document / Photo</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.modeTab, mode === "verbal" && styles.modeTabActive]}
-          onPress={() => setMode("verbal")}
+          onPress={() => { setMode("verbal"); setFieldErrors({}); }}
         >
           <Text style={[styles.modeText, mode === "verbal" && styles.modeTextActive]}>{t(lang, "btnVerbal")}</Text>
         </TouchableOpacity>
       </View>
 
+      {/* Section 1: Essential Input */}
       <Card>
-        <Text style={styles.label}>Title</Text>
+        <Text style={styles.label}>Title (optional)</Text>
         <TextInput
           style={styles.input}
           value={title}
@@ -201,55 +233,72 @@ export default function UploadVerifyScreen({ user, lang }) {
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={styles.label}>Hospital / Lab Name (optional)</Text>
-            <TextInput
-              style={styles.input}
-              value={sourceName}
-              onChangeText={setSourceName}
-              placeholder="e.g., City Heart Clinic / Thyrocare"
-            />
-            <View style={{ height: 10 }} />
+
+            <View style={{ height: 12 }} />
             <OutlineButton
               title={selectedFile ? `Selected: ${selectedFile.name}` : "Choose Image or PDF"}
               onPress={pickFile}
             />
+            <FieldError message={fieldErrors.file} />
           </>
         ) : (
           <>
             <Text style={styles.label}>What did the doctor say verbally?</Text>
             <TextInput
-              style={[styles.input, { height: 96, textAlignVertical: "top" }]}
+              style={[styles.input, { height: 96, textAlignVertical: "top" }, fieldErrors.noteText && styles.inputErr]}
               value={noteText}
-              onChangeText={setNoteText}
+              onChangeText={(v) => { setNoteText(v); setFieldErrors((e) => ({ ...e, noteText: undefined })); }}
               multiline
               placeholder="e.g., Reduce salt, walk 20 mins daily, repeat KFT after 10 days..."
             />
+            <FieldError message={fieldErrors.noteText} />
           </>
         )}
 
-        {user.role === "patient" ? (
-          <View style={styles.switchRow}>
-            <Text style={styles.label}>Mark as Private (hide from caregivers)</Text>
-            <Switch value={isPrivate} onValueChange={setIsPrivate} trackColor={{ true: COLORS.primary }} />
-          </View>
-        ) : null}
-
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        {message ? <Text style={styles.okText}>{message}</Text> : null}
+        <StatusBanner tone="danger" message={error} />
+        <StatusBanner tone="success" message={message} />
 
         <View style={{ height: 12 }} />
         <PrimaryButton
           title={busy ? "Analyzing safely..." : mode === "upload" ? "Upload & Extract Safely" : "Extract from Verbal Note"}
-          disabled={busy}
+          loading={busy}
           onPress={mode === "upload" ? handleUpload : handleVerbalNote}
         />
       </Card>
 
+      {/* Rule 6: Hide optional metadata & privacy behind expandable section */}
+      <CollapsibleSection
+        title="Optional Details & Privacy"
+        subtitle="Hospital/lab name and private record lock"
+        defaultOpen={false}
+      >
+        <Text style={styles.label}>Hospital / Lab Name (optional)</Text>
+        <TextInput
+          style={styles.input}
+          value={sourceName}
+          onChangeText={setSourceName}
+          placeholder="e.g., City Heart Clinic / Thyrocare"
+        />
+        {user.role === "patient" ? (
+          <View style={styles.switchRow}>
+            <Text style={[styles.label, { marginTop: 0 }]}>Mark as Private (hide from caregivers)</Text>
+            <Switch value={isPrivate} onValueChange={setIsPrivate} trackColor={{ true: COLORS.primary }} />
+          </View>
+        ) : null}
+      </CollapsibleSection>
+
       <SectionTitle>{t(lang, "pendingHeading")} ({pending.length})</SectionTitle>
-      {pending.length === 0 ? (
+      {loadingList ? (
         <Card>
-          <Text style={styles.muted}>All caught up! Zero unverified items waiting.</Text>
+          <Text style={styles.muted}>Loading verification queue...</Text>
         </Card>
+      ) : pending.length === 0 ? (
+        <EmptyState
+          title="Verification Queue is Clear"
+          message="All extracted medicines, lab results, and follow-ups have been reviewed. Go to Today to see your confirmed routine."
+          actionLabel="Go to Today"
+          onAction={onNavigate ? () => onNavigate("home") : undefined}
+        />
       ) : (
         pending.map((item) => {
           const isEditing = editingId === item.id;
@@ -289,7 +338,7 @@ export default function UploadVerifyScreen({ user, lang }) {
                       <OutlineButton title={t(lang, "edit")} onPress={() => startEdit(item)} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <OutlineButton title={t(lang, "reject")} color={COLORS.danger} onPress={() => verifyItem(item.id, "reject")} />
+                      <OutlineButton title={t(lang, "reject")} color={COLORS.danger} onPress={() => confirmReject(item)} />
                     </View>
                   </View>
                 </>
@@ -359,7 +408,7 @@ export default function UploadVerifyScreen({ user, lang }) {
               )}
 
               {item.has_file ? (
-                <TouchableOpacity onPress={() => handleViewFile(item.document_id)} style={{ marginTop: 8 }}>
+                <TouchableOpacity onPress={() => handleViewFile(item.document_id)} style={{ marginTop: 12, paddingVertical: 6 }}>
                   <Text style={styles.fileLink}>{t(lang, "viewOriginal")}</Text>
                 </TouchableOpacity>
               ) : null}
@@ -376,12 +425,13 @@ const styles = StyleSheet.create({
   heading: { fontSize: 22, fontWeight: "900", color: COLORS.text },
   muted: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
   modeRow: { flexDirection: "row", gap: 8, marginTop: 14, marginBottom: 12 },
-  modeTab: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
+  modeTab: { flex: 1, minHeight: 46, justifyContent: "center", borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
   modeTabActive: { backgroundColor: COLORS.primary },
   modeText: { fontSize: 13, fontWeight: "700", color: COLORS.textMuted },
   modeTextActive: { color: "#FFFFFF" },
   label: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted, marginTop: 10, marginBottom: 4 },
   input: {
+    minHeight: 46,
     backgroundColor: "#F8FAFC",
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -391,19 +441,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.text,
   },
-  typeRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
-  typeChip: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 999, backgroundColor: "#E2E8F0" },
+  inputErr: { borderColor: COLORS.danger, borderWidth: 1.5, backgroundColor: "#FEF2F2" },
+  typeRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  typeChip: { minHeight: 40, justifyContent: "center", paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999, backgroundColor: "#E2E8F0" },
   typeChipActive: { backgroundColor: COLORS.primaryLight, borderWidth: 1, borderColor: COLORS.primary },
-  typeChipText: { fontSize: 12, fontWeight: "600", color: COLORS.textMuted, textTransform: "capitalize" },
+  typeChipText: { fontSize: 13, fontWeight: "600", color: COLORS.textMuted, textTransform: "capitalize" },
   typeChipTextActive: { color: COLORS.primaryDark, fontWeight: "700" },
-  switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 },
-  errorText: { color: COLORS.danger, fontWeight: "600", fontSize: 13, marginTop: 10 },
-  okText: { color: COLORS.success, fontWeight: "600", fontSize: 13, marginTop: 10 },
+  switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 14 },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   itemTitle: { fontSize: 16, fontWeight: "800", color: COLORS.text, marginTop: 8 },
   quoteBox: { backgroundColor: "#F1F5F9", borderRadius: 8, padding: 8, marginTop: 8 },
   quoteText: { fontSize: 12, color: COLORS.textMuted, fontStyle: "italic" },
   sourceMeta: { fontSize: 12, color: COLORS.textLight, marginTop: 6 },
-  actionRow: { flexDirection: "row", gap: 6, marginTop: 10 },
-  fileLink: { fontSize: 12, fontWeight: "700", color: COLORS.info, textDecorationLine: "underline" },
+  actionRow: { flexDirection: "row", gap: 8, marginTop: 12 },
+  fileLink: { fontSize: 13, fontWeight: "700", color: COLORS.info, textDecorationLine: "underline" },
 });

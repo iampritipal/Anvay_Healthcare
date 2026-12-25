@@ -1,8 +1,18 @@
-// WelcomeScreen.js — Screen 1: Login + Register + 1-Tap Demo Switcher + Language Toggle
+// WelcomeScreen.js — Rule 5 (essential signup only), Rule 6 (advanced URL hidden),
+// Rule 8 (loading state), Rule 9 (inline field errors)
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { apiRequest, DEFAULT_API_BASE, setApiBase, setAuthToken } from "../api";
-import { Badge, Card, LangSwitcher, OutlineButton, PrimaryButton } from "../components";
+import {
+  Badge,
+  Card,
+  CollapsibleSection,
+  FieldError,
+  LangSwitcher,
+  OutlineButton,
+  PrimaryButton,
+  StatusBanner,
+} from "../components";
 import { t } from "../strings";
 import { COLORS } from "../theme";
 
@@ -14,33 +24,43 @@ export default function WelcomeScreen({ lang, setLang, onAuthenticated }) {
   const [password, setPassword] = useState("AnvayDemo123!");
   const [serverUrl, setServerUrl] = useState(DEFAULT_API_BASE);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [formError, setFormError] = useState("");
 
   async function doLogin(targetEmail, targetPassword) {
+    const errs = {};
+    if (!targetEmail.trim() || !targetEmail.includes("@")) errs.email = "Enter a valid email address.";
+    if (!targetPassword) errs.password = "Enter your password.";
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setLoading(true);
-    setError("");
+    setFormError("");
     try {
       setApiBase(serverUrl);
       const res = await apiRequest("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email: targetEmail, password: targetPassword }),
+        body: JSON.stringify({ email: targetEmail.trim(), password: targetPassword }),
       });
       setAuthToken(res.access_token);
       onAuthenticated(res.user, res.access_token);
     } catch (err) {
-      setError(err.message || "Could not connect to backend.");
+      setFormError(err.message || "Could not connect to backend.");
     } finally {
       setLoading(false);
     }
   }
 
   async function doRegister() {
-    if (!name.trim() || !email.trim() || password.length < 6) {
-      setError("Please enter your name, a valid email, and a password (6+ characters).");
-      return;
-    }
+    const errs = {};
+    if (name.trim().length < 2) errs.name = "Please enter your full name.";
+    if (!email.trim() || !email.includes("@")) errs.email = "Enter a valid email address.";
+    if (password.length < 6) errs.password = "Password must be at least 6 characters.";
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
     setLoading(true);
-    setError("");
+    setFormError("");
     try {
       setApiBase(serverUrl);
       const res = await apiRequest("/auth/register", {
@@ -56,7 +76,7 @@ export default function WelcomeScreen({ lang, setLang, onAuthenticated }) {
       setAuthToken(res.access_token);
       onAuthenticated(res.user, res.access_token);
     } catch (err) {
-      setError(err.message || "Could not create account.");
+      setFormError(err.message || "Could not create account.");
     } finally {
       setLoading(false);
     }
@@ -85,12 +105,13 @@ export default function WelcomeScreen({ lang, setLang, onAuthenticated }) {
         <View style={styles.gap} />
         <PrimaryButton
           title={loading ? "Connecting..." : t(lang, "demoPatient")}
-          disabled={loading}
+          loading={loading}
           onPress={() => doLogin("ramesh@anvay.demo", "AnvayDemo123!")}
         />
         <View style={styles.gapSm} />
         <OutlineButton
           title={t(lang, "demoCaregiver")}
+          disabled={loading}
           onPress={() => doLogin("priya@anvay.demo", "AnvayDemo123!")}
         />
       </Card>
@@ -99,13 +120,13 @@ export default function WelcomeScreen({ lang, setLang, onAuthenticated }) {
         <View style={styles.modeRow}>
           <TouchableOpacity
             style={[styles.modeTab, authMode === "login" && styles.modeTabActive]}
-            onPress={() => { setAuthMode("login"); setError(""); }}
+            onPress={() => { setAuthMode("login"); setFieldErrors({}); setFormError(""); }}
           >
             <Text style={[styles.modeText, authMode === "login" && styles.modeTextActive]}>{t(lang, "signIn")}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.modeTab, authMode === "register" && styles.modeTabActive]}
-            onPress={() => { setAuthMode("register"); setEmail(""); setPassword(""); setError(""); }}
+            onPress={() => { setAuthMode("register"); setEmail(""); setPassword(""); setFieldErrors({}); setFormError(""); }}
           >
             <Text style={[styles.modeText, authMode === "register" && styles.modeTextActive]}>{t(lang, "createAccount")}</Text>
           </TouchableOpacity>
@@ -114,7 +135,14 @@ export default function WelcomeScreen({ lang, setLang, onAuthenticated }) {
         {authMode === "register" ? (
           <>
             <Text style={styles.label}>Full Name</Text>
-            <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="e.g., Anita Patel" />
+            <TextInput
+              style={[styles.input, fieldErrors.name && styles.inputErr]}
+              value={name}
+              onChangeText={(v) => { setName(v); setFieldErrors((e) => ({ ...e, name: undefined })); }}
+              placeholder="e.g., Anita Patel"
+            />
+            <FieldError message={fieldErrors.name} />
+
             <Text style={styles.label}>Account Role</Text>
             <View style={styles.roleRow}>
               {["patient", "caregiver"].map((r) => (
@@ -134,22 +162,42 @@ export default function WelcomeScreen({ lang, setLang, onAuthenticated }) {
 
         <Text style={styles.label}>Email</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, fieldErrors.email && styles.inputErr]}
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(v) => { setEmail(v); setFieldErrors((e) => ({ ...e, email: undefined })); }}
           autoCapitalize="none"
           keyboardType="email-address"
           placeholder="you@example.com"
         />
+        <FieldError message={fieldErrors.email} />
+
         <Text style={styles.label}>Password</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, fieldErrors.password && styles.inputErr]}
           value={password}
-          onChangeText={setPassword}
+          onChangeText={(v) => { setPassword(v); setFieldErrors((e) => ({ ...e, password: undefined })); }}
           secureTextEntry
           placeholder="Password (min 6 chars)"
         />
-        <Text style={styles.label}>Backend API URL (change to LAN IP for phone)</Text>
+        <FieldError message={fieldErrors.password} />
+
+        <StatusBanner tone="danger" message={formError} />
+
+        <View style={styles.gap} />
+        <PrimaryButton
+          title={loading ? "Please wait..." : authMode === "login" ? t(lang, "signIn") : t(lang, "createAccount")}
+          loading={loading}
+          onPress={authMode === "login" ? () => doLogin(email, password) : doRegister}
+        />
+      </Card>
+
+      {/* Rule 6: Hide advanced server connection setting behind expandable section */}
+      <CollapsibleSection
+        title="Advanced Connection Settings"
+        subtitle="Only needed when testing on a physical phone via Expo Go"
+        defaultOpen={false}
+      >
+        <Text style={styles.label}>Backend API URL</Text>
         <TextInput
           style={styles.input}
           value={serverUrl}
@@ -157,14 +205,7 @@ export default function WelcomeScreen({ lang, setLang, onAuthenticated }) {
           autoCapitalize="none"
           placeholder="http://localhost:8000"
         />
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        <View style={styles.gapSm} />
-        <PrimaryButton
-          title={loading ? "Please wait..." : authMode === "login" ? t(lang, "signIn") : t(lang, "createAccount")}
-          disabled={loading}
-          onPress={authMode === "login" ? () => doLogin(email, password) : doRegister}
-        />
-      </Card>
+      </CollapsibleSection>
     </ScrollView>
   );
 }
@@ -194,18 +235,19 @@ const styles = StyleSheet.create({
   desc: { fontSize: 14, color: COLORS.textMuted, lineHeight: 20, marginTop: 8 },
   cardHeading: { fontSize: 16, fontWeight: "800", color: COLORS.text, marginBottom: 4 },
   muted: { fontSize: 13, color: COLORS.textMuted },
-  modeRow: { flexDirection: "row", gap: 6, marginBottom: 8 },
-  modeTab: { flex: 1, paddingVertical: 9, borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
+  modeRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
+  modeTab: { flex: 1, minHeight: 44, justifyContent: "center", borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
   modeTabActive: { backgroundColor: COLORS.primary },
   modeText: { fontSize: 13, fontWeight: "700", color: COLORS.textMuted },
   modeTextActive: { color: "#FFFFFF" },
   roleRow: { flexDirection: "row", gap: 8 },
-  roleChip: { flex: 1, paddingVertical: 8, borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
+  roleChip: { flex: 1, minHeight: 44, justifyContent: "center", borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
   roleChipActive: { backgroundColor: COLORS.primaryLight, borderWidth: 1, borderColor: COLORS.primary },
   roleChipText: { fontSize: 13, fontWeight: "600", color: COLORS.textMuted },
   roleChipTextActive: { color: COLORS.primaryDark, fontWeight: "700" },
-  label: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted, marginTop: 10, marginBottom: 4 },
+  label: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted, marginTop: 12, marginBottom: 4 },
   input: {
+    minHeight: 46,
     backgroundColor: "#F8FAFC",
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -215,7 +257,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.text,
   },
-  errorText: { color: COLORS.danger, fontSize: 13, fontWeight: "600", marginTop: 10 },
-  gap: { height: 12 },
-  gapSm: { height: 8 },
+  inputErr: { borderColor: COLORS.danger, borderWidth: 1.5, backgroundColor: "#FEF2F2" },
+  gap: { height: 14 },
+  gapSm: { height: 10 },
 });

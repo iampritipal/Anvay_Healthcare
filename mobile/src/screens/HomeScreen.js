@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { apiRequest } from "../api";
-import { Badge, Card, PrimaryButton, SectionTitle } from "../components";
+import { Badge, Card, EmptyState, SectionTitle, StatusBanner } from "../components";
 import { t } from "../strings";
 import { BUCKET_LABELS, COLORS } from "../theme";
 
@@ -42,11 +42,7 @@ export default function HomeScreen({ user, lang, onNavigate }) {
           : "Your verified daily care summary"}
       </Text>
 
-      {error ? (
-        <Card style={{ borderColor: COLORS.dangerBorder, backgroundColor: COLORS.dangerBg }}>
-          <Text style={{ color: COLORS.danger, fontWeight: "700" }}>{error}</Text>
-        </Card>
-      ) : null}
+      <StatusBanner tone="danger" message={error} />
 
       {/* Top 3 Big Accessible Action Buttons (Elderly Simple Mode) */}
       <View style={styles.quickGrid}>
@@ -114,11 +110,12 @@ export default function HomeScreen({ user, lang, onNavigate }) {
       {/* Today's Confirmed Medicine Routine */}
       <SectionTitle>{t(lang, "todayMeds")}</SectionTitle>
       {routineEntries.length === 0 ? (
-        <Card>
-          <Text style={styles.muted}>{t(lang, "noMedsYet")}</Text>
-          <View style={{ height: 10 }} />
-          <PrimaryButton title={t(lang, "btnUpload")} onPress={() => onNavigate("upload")} />
-        </Card>
+        <EmptyState
+          title="No Confirmed Medicines Yet"
+          message={t(lang, "noMedsYet")}
+          actionLabel={t(lang, "btnUpload")}
+          onAction={() => onNavigate("upload")}
+        />
       ) : (
         routineEntries.map(([bucket, meds]) => (
           <Card key={bucket}>

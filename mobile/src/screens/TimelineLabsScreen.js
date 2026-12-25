@@ -1,20 +1,25 @@
 // TimelineLabsScreen.js — Screen 4: Unified Chronological Timeline + Multi-Lab Trends & Explainer
+// Applies Rules 2 (large buttons), 4 (EmptyState with action), 8 (loading/status feedback).
 import React, { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Speech from "expo-speech";
 import { apiRequest } from "../api";
-import { Badge, Card, OutlineButton, SectionTitle } from "../components";
+import { Badge, Card, EmptyState, OutlineButton, SectionTitle, StatusBanner } from "../components";
 import { t } from "../strings";
 import { COLORS } from "../theme";
 
-export default function TimelineLabsScreen({ user, lang }) {
+export default function TimelineLabsScreen({ user, lang, onNavigate }) {
   const [view, setView] = useState("timeline"); // "timeline" | "labs"
   const [timeline, setTimeline] = useState([]);
   const [trends, setTrends] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [explanations, setExplanations] = useState({});
+  const [explainingId, setExplainingId] = useState(null);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    setLoading(true);
     setError("");
     try {
       const [tl, tr] = await Promise.all([
@@ -25,6 +30,8 @@ export default function TimelineLabsScreen({ user, lang }) {
       setTrends(tr);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -33,11 +40,14 @@ export default function TimelineLabsScreen({ user, lang }) {
   }, [load]);
 
   async function togglePrivacy(docId, currentPrivate) {
+    setNotice("");
+    setError("");
     try {
       await apiRequest(`/documents/${docId}/privacy`, {
         method: "PATCH",
         body: JSON.stringify({ is_private: !currentPrivate }),
       });
+      setNotice(!currentPrivate ? "Marked Private — hidden from family caregivers." : "Shared with authorized family caregivers.");
       await load();
     } catch (err) {
       setError(err.message);
@@ -45,6 +55,8 @@ export default function TimelineLabsScreen({ user, lang }) {
   }
 
   async function explainLab(itemId) {
+    setExplainingId(itemId);
+    setError("");
     try {
       const res = await apiRequest(`/labs/${itemId}/explain`, {
         method: "POST",
@@ -53,6 +65,8 @@ export default function TimelineLabsScreen({ user, lang }) {
       setExplanations((prev) => ({ ...prev, [itemId]: res.explanation }));
     } catch (err) {
       setError(err.message);
+    } finally {
+      setExplainingId(null);
     }
   }
 
@@ -86,17 +100,21 @@ export default function TimelineLabsScreen({ user, lang }) {
         </TouchableOpacity>
       </View>
 
-      {error ? (
-        <Card style={{ backgroundColor: COLORS.dangerBg, borderColor: COLORS.dangerBorder }}>
-          <Text style={{ color: COLORS.danger, fontWeight: "700" }}>{error}</Text>
-        </Card>
-      ) : null}
+      <StatusBanner tone="danger" message={error} />
+      <StatusBanner tone="success" message={notice} />
 
-      {view === "timeline" ? (
+      {loading ? (
+        <Card>
+          <Text style={styles.muted}>Loading your connected medical history...</Text>
+        </Card>
+      ) : view === "timeline" ? (
         timeline.length === 0 ? (
-          <Card>
-            <Text style={styles.muted}>No records yet. Upload a prescription, lab report, or log a symptom.</Text>
-          </Card>
+          <EmptyState
+            title="Your Timeline Is Empty"
+            message="Upload your first prescription, lab report, or verbal note to build a connected medical history."
+            actionLabel={t(lang, "btnUpload")}
+            onAction={onNavigate ? () => onNavigate("upload") : undefined}
+          />
         ) : (
           timeline.map((e) => (
             <Card key={e.entry_id} style={e.is_urgent ? { borderLeftWidth: 4, borderLeftColor: COLORS.danger } : null}>
@@ -113,7 +131,7 @@ export default function TimelineLabsScreen({ user, lang }) {
               {user.role === "patient" && e.document_id ? (
                 <View style={styles.footerRow}>
                   <Badge label={e.is_private ? "Private (Hidden from Family)" : "Shared with Family"} tone={e.is_private ? "warning" : "success"} />
-                  <TouchableOpacity onPress={() => togglePrivacy(e.document_id, e.is_private)}>
+                  <TouchableOpacity onPress={() => togglePrivacy(e.document_id, e.is_private)} style={{ paddingVertical: 8, paddingHorizontal: 6 }}>
                     <Text style={styles.toggleLink}>{e.is_private ? "Make Shared" : "Make Private"}</Text>
                   </TouchableOpacity>
                 </View>
@@ -122,9 +140,12 @@ export default function TimelineLabsScreen({ user, lang }) {
           ))
         )
       ) : trends.length === 0 ? (
-        <Card>
-          <Text style={styles.muted}>No confirmed lab results yet. Confirm extracted lab reports to see trends over time.</Text>
-        </Card>
+        <EmptyState
+          title="No Confirmed Lab Trends Yet"
+          message="Upload a lab report and confirm the extracted values to track objective changes across labs and dates."
+          actionLabel={t(lang, "btnUpload")}
+          onAction={onNavigate ? () => onNavigate("upload") : undefined}
+        />
       ) : (
         trends.map((tr) => {
           const latestPoint = tr.readings[tr.readings.length - 1];
@@ -166,7 +187,8 @@ export default function TimelineLabsScreen({ user, lang }) {
               <View style={{ height: 10 }} />
               <View style={styles.btnRow}>
                 <OutlineButton
-                  title={t(lang, "explainSimply")}
+                  title={explainingId === latestPoint.item_id ? "Explaining..." : t(lang, "explainSimply")}
+                  disabled={explainingId === latestPoint.item_id}
                   onPress={() => explainLab(latestPoint.item_id)}
                   style={{ flex: 1 }}
                 />
@@ -199,7 +221,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 22, fontWeight: "900", color: COLORS.text },
   muted: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
   modeRow: { flexDirection: "row", gap: 8, marginTop: 14, marginBottom: 12 },
-  modeTab: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
+  modeTab: { flex: 1, minHeight: 46, justifyContent: "center", borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
   modeTabActive: { backgroundColor: COLORS.primary },
   modeText: { fontSize: 13, fontWeight: "700", color: COLORS.textMuted },
   modeTextActive: { color: "#FFFFFF" },
@@ -209,8 +231,8 @@ const styles = StyleSheet.create({
   bigVal: { fontSize: 24, fontWeight: "900", color: COLORS.primaryDark, marginTop: 6 },
   deltaText: { fontSize: 13, fontWeight: "700", color: COLORS.info, marginTop: 4 },
   footerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10 },
-  toggleLink: { fontSize: 12, fontWeight: "700", color: COLORS.primary, textDecorationLine: "underline" },
-  pointRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 4, borderTopWidth: 1, borderTopColor: "#F1F5F9" },
+  toggleLink: { fontSize: 13, fontWeight: "700", color: COLORS.primary, textDecorationLine: "underline" },
+  pointRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 5, borderTopWidth: 1, borderTopColor: "#F1F5F9" },
   pointText: { fontSize: 13, color: COLORS.textMuted },
   pointVal: { fontSize: 13, fontWeight: "700", color: COLORS.text },
   btnRow: { flexDirection: "row", gap: 8 },

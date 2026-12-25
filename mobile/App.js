@@ -1,8 +1,10 @@
 // App.js — Main Anvay Expo (React Native) entry point for Mobile + Web
+// Rule 1: Back button on every screen (crucial for iOS!)
+// Rule 7: Predictable header + bottom tab bar positions across every screen
 import React, { useState } from "react";
 import { SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { setAuthToken } from "./src/api";
-import { LangSwitcher } from "./src/components";
+import { confirmAction, LangSwitcher } from "./src/components";
 import HomeScreen from "./src/screens/HomeScreen";
 import QASafetyScreen from "./src/screens/QASafetyScreen";
 import TimelineLabsScreen from "./src/screens/TimelineLabsScreen";
@@ -24,11 +26,33 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [lang, setLang] = useState("en");
   const [tab, setTab] = useState("home");
+  const [history, setHistory] = useState([]);
+
+  function navigateTo(nextTab) {
+    if (nextTab === tab) return;
+    setHistory((prev) => [...prev.slice(-10), tab]);
+    setTab(nextTab);
+  }
+
+  function handleBack() {
+    if (history.length > 0) {
+      const prevTab = history[history.length - 1];
+      setHistory((prev) => prev.slice(0, -1));
+      setTab(prevTab);
+    } else if (tab !== "home") {
+      setTab("home");
+    } else {
+      handleLogout();
+    }
+  }
 
   function handleLogout() {
-    setAuthToken(null);
-    setUser(null);
-    setTab("home");
+    confirmAction("Sign Out", "Are you sure you want to leave this session?", () => {
+      setAuthToken(null);
+      setUser(null);
+      setTab("home");
+      setHistory([]);
+    });
   }
 
   if (!user) {
@@ -42,6 +66,7 @@ export default function App() {
             setUser(u);
             if (u.preferred_lang) setLang(u.preferred_lang);
             setTab("home");
+            setHistory([]);
           }}
         />
       </SafeAreaView>
@@ -52,13 +77,22 @@ export default function App() {
     <SafeAreaView style={styles.root}>
       <StatusBar barStyle="dark-content" />
 
-      {/* Top App Bar */}
+      {/* Predictable Top App Bar with Rule 1 Back Button */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.brand}>Anvay</Text>
-          <Text style={styles.roleTag}>
-            {user.role === "caregiver" ? "Caregiver" : "Patient"} • {user.name.split(" ")[0]}
-          </Text>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            onPress={handleBack}
+            accessibilityLabel="Go back"
+            style={styles.backBtn}
+          >
+            <Text style={styles.backText}>‹ Back</Text>
+          </TouchableOpacity>
+          <View>
+            <Text style={styles.brand}>Anvay</Text>
+            <Text style={styles.roleTag}>
+              {user.role === "caregiver" ? "Caregiver" : "Patient"} • {user.name.split(" ")[0]}
+            </Text>
+          </View>
         </View>
         <View style={styles.headerRight}>
           <LangSwitcher lang={lang} onChange={setLang} />
@@ -70,19 +104,19 @@ export default function App() {
 
       {/* Active Screen */}
       <View style={styles.body}>
-        {tab === "home" ? <HomeScreen user={user} lang={lang} onNavigate={setTab} /> : null}
-        {tab === "upload" ? <UploadVerifyScreen user={user} lang={lang} /> : null}
-        {tab === "timeline" ? <TimelineLabsScreen user={user} lang={lang} /> : null}
+        {tab === "home" ? <HomeScreen user={user} lang={lang} onNavigate={navigateTo} /> : null}
+        {tab === "upload" ? <UploadVerifyScreen user={user} lang={lang} onNavigate={navigateTo} /> : null}
+        {tab === "timeline" ? <TimelineLabsScreen user={user} lang={lang} onNavigate={navigateTo} /> : null}
         {tab === "qa" ? <QASafetyScreen user={user} lang={lang} /> : null}
         {tab === "care" ? <VisitCardCaregiverScreen user={user} lang={lang} /> : null}
       </View>
 
-      {/* Clean Bottom Navigation Bar */}
+      {/* Rule 7: Predictable Fixed Bottom Navigation Bar (large tap targets!) */}
       <View style={styles.tabBar}>
         {TABS.map((item) => {
           const active = tab === item.key;
           return (
-            <TouchableOpacity key={item.key} onPress={() => setTab(item.key)} style={styles.tabBtn}>
+            <TouchableOpacity key={item.key} onPress={() => navigateTo(item.key)} style={styles.tabBtn}>
               <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
               <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
                 {t(lang, item.labelKey)}
@@ -104,7 +138,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
@@ -112,11 +146,29 @@ const styles = StyleSheet.create({
     gap: 8,
     flexWrap: "wrap",
   },
-  brand: { fontSize: 20, fontWeight: "900", color: COLORS.primaryDark },
+  headerLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
+  backBtn: {
+    minHeight: 40,
+    minWidth: 68,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backText: { fontSize: 14, fontWeight: "800", color: COLORS.primaryDark },
+  brand: { fontSize: 18, fontWeight: "900", color: COLORS.primaryDark },
   roleTag: { fontSize: 11, fontWeight: "600", color: COLORS.textLight },
   headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  logoutBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: "#F1F5F9" },
-  logoutText: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted },
+  logoutBtn: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: "#F1F5F9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  logoutText: { fontSize: 13, fontWeight: "700", color: COLORS.textMuted },
   body: {
     flex: 1,
     maxWidth: 720,
@@ -128,13 +180,15 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
-    paddingBottom: 8,
-    paddingTop: 4,
+    paddingBottom: 10,
+    paddingTop: 6,
   },
   tabBtn: {
     flex: 1,
+    minHeight: 48,
     alignItems: "center",
-    paddingVertical: 6,
+    justifyContent: "center",
+    paddingVertical: 4,
   },
   tabIndicator: {
     width: 24,

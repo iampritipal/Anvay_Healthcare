@@ -1,8 +1,19 @@
 // VisitCardCaregiverScreen.js — Screen 6: 1-Page Printable Doctor Visit Card + Safety Profile + RBAC Caregiver Hub
+// Applies Rules 3 (divide lengthy forms into sections), 6 (hide advanced RBAC behind expandable section),
+// 8 (loading + saved banners), 9 (inline FieldError).
 import React, { useCallback, useEffect, useState } from "react";
 import { Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { apiRequest } from "../api";
-import { Badge, Card, OutlineButton, PrimaryButton, SectionTitle } from "../components";
+import {
+  Badge,
+  Card,
+  CollapsibleSection,
+  FieldError,
+  OutlineButton,
+  PrimaryButton,
+  SectionTitle,
+  StatusBanner,
+} from "../components";
 import { t } from "../strings";
 import { COLORS } from "../theme";
 
@@ -16,10 +27,14 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
   const [profAllergies, setProfAllergies] = useState("");
   const [profContactName, setProfContactName] = useState("");
   const [profContactPhone, setProfContactPhone] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
+    setLoading(true);
     setError("");
     try {
       const [vc, cg, pm, prof] = await Promise.all([
@@ -38,6 +53,8 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
       setProfContactPhone(prof.emergency_contact_phone || "");
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -46,6 +63,14 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
   }, [load]);
 
   async function saveProfile() {
+    const errs = {};
+    if (profAge.trim() && (isNaN(parseInt(profAge, 10)) || parseInt(profAge, 10) < 0 || parseInt(profAge, 10) > 130)) {
+      errs.age = "Enter a valid age between 0 and 130.";
+    }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) return;
+
+    setSaving(true);
     setError("");
     setNotice("");
     try {
@@ -59,10 +84,12 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
           emergency_contact_phone: profContactPhone.trim() || null,
         }),
       });
-      setNotice("Safety profile saved! Allergy checks & Visit Card updated.");
+      setNotice("Saved! Safety profile, allergy checks & Visit Card updated.");
       await load();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -82,7 +109,7 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
         }),
       });
       setPerms((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      setNotice("Privacy permissions updated in backend RBAC.");
+      setNotice("Saved! Backend RBAC permissions updated.");
     } catch (err) {
       setError(err.message);
     }
@@ -117,14 +144,16 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
         </TouchableOpacity>
       </View>
 
-      {error ? (
-        <Card style={{ backgroundColor: COLORS.dangerBg, borderColor: COLORS.dangerBorder }}>
-          <Text style={{ color: COLORS.danger, fontWeight: "700" }}>{error}</Text>
+      <StatusBanner tone="danger" message={error} />
+      <StatusBanner tone="success" message={notice} />
+
+      {loading ? (
+        <Card>
+          <Text style={styles.muted}>Loading visit card & family safety data...</Text>
         </Card>
       ) : null}
-      {notice ? <Text style={styles.okText}>{notice}</Text> : null}
 
-      {subTab === "visit" && card ? (
+      {!loading && subTab === "visit" && card ? (
         <>
           <PrimaryButton title={t(lang, "printCard")} onPress={handlePrint} style={{ marginBottom: 12 }} />
           <Card>
@@ -192,7 +221,7 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
         </>
       ) : null}
 
-      {subTab === "caregiver" && cgDash ? (
+      {!loading && subTab === "caregiver" && cgDash ? (
         <>
           <Card>
             <Text style={styles.cardHeading}>Live Caregiver Alerts</Text>
@@ -215,54 +244,85 @@ export default function VisitCardCaregiverScreen({ user, lang }) {
             </View>
           </Card>
 
+          {/* Rule 3: Divide lengthy Safety Profile form into 2 clean expandable sections */}
           <SectionTitle>{t(lang, "safetyProfile")}</SectionTitle>
-          <Card>
+          <CollapsibleSection
+            title="1. Age, Allergies & Conditions"
+            subtitle="Used by Anvay's allergy conflict engine"
+            defaultOpen={true}
+          >
             <Text style={styles.label}>Age</Text>
-            <TextInput style={styles.input} value={profAge} onChangeText={setProfAge} keyboardType="numeric" placeholder="e.g., 62" />
+            <TextInput
+              style={[styles.input, fieldErrors.age && styles.inputErr]}
+              value={profAge}
+              onChangeText={(v) => { setProfAge(v); setFieldErrors((e) => ({ ...e, age: undefined })); }}
+              keyboardType="numeric"
+              placeholder="e.g., 62"
+            />
+            <FieldError message={fieldErrors.age} />
             <Text style={styles.label}>Known Drug Allergies (comma-separated)</Text>
             <TextInput style={styles.input} value={profAllergies} onChangeText={setProfAllergies} placeholder="e.g., Penicillin, Sulfa" />
             <Text style={styles.label}>Chronic Conditions (comma-separated)</Text>
             <TextInput style={styles.input} value={profConditions} onChangeText={setProfConditions} placeholder="e.g., Type 2 Diabetes, Hypertension" />
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="2. Emergency Family Contact"
+            subtitle="Used for the 1-Tap Call Family button"
+            defaultOpen={false}
+          >
             <Text style={styles.label}>Emergency Contact Name</Text>
             <TextInput style={styles.input} value={profContactName} onChangeText={setProfContactName} placeholder="e.g., Priya Sharma (Daughter)" />
             <Text style={styles.label}>Emergency Contact Phone</Text>
             <TextInput style={styles.input} value={profContactPhone} onChangeText={setProfContactPhone} keyboardType="phone-pad" placeholder="+91-98000-00001" />
-            <View style={{ height: 12 }} />
-            <PrimaryButton title={t(lang, "saveProfile")} onPress={saveProfile} />
-          </Card>
+          </CollapsibleSection>
 
-          <SectionTitle>Granular RBAC Privacy Controls</SectionTitle>
-          {perms.map((p) => (
-            <Card key={p.id}>
-              <Text style={styles.cardHeading}>
-                {p.caregiver_name} ({p.caregiver_email})
-              </Text>
-              <Text style={styles.muted}>
-                {user.role === "patient"
-                  ? "Toggle exactly what your family member can access:"
-                  : "Read-only — only the patient can change these permissions."}
-              </Text>
-              {[
-                ["can_view_meds", "View Active Medicines"],
-                ["can_view_labs", "View Lab Trends"],
-                ["can_view_conflicts", "View Conflict & Allergy Alerts"],
-                ["can_upload_verify", "Help Upload & Verify Docs"],
-                ["can_view_private_docs", "View PRIVATE Documents"],
-              ].map(([field, label]) => (
-                <View key={field} style={styles.permRow}>
-                  <Text style={[styles.permLabel, field === "can_view_private_docs" && { color: COLORS.warning, fontWeight: "700" }]}>
-                    {label}
-                  </Text>
-                  <Switch
-                    value={!!p[field]}
-                    disabled={user.role !== "patient"}
-                    onValueChange={() => togglePermission(p, field)}
-                    trackColor={{ true: COLORS.primary }}
-                  />
-                </View>
-              ))}
-            </Card>
-          ))}
+          <PrimaryButton
+            title={saving ? "Saving..." : t(lang, "saveProfile")}
+            loading={saving}
+            onPress={saveProfile}
+            style={{ marginBottom: 14 }}
+          />
+
+          {/* Rule 6: Hide advanced RBAC switches inside an expandable section */}
+          <CollapsibleSection
+            title="Advanced Privacy & Caregiver Permissions (RBAC)"
+            subtitle="Control exactly what each family member can access"
+            defaultOpen={false}
+          >
+            {perms.map((p) => (
+              <View key={p.id} style={{ marginTop: 10 }}>
+                <Text style={styles.cardHeading}>
+                  {p.caregiver_name} ({p.caregiver_email})
+                </Text>
+                <Text style={styles.muted}>
+                  {user.role === "patient"
+                    ? "Toggle access below:"
+                    : "Read-only — only the patient can change these permissions."}
+                </Text>
+                {[
+                  ["can_view_meds", "View Active Medicines"],
+                  ["can_view_labs", "View Lab Trends"],
+                  ["can_view_conflicts", "View Conflict & Allergy Alerts"],
+                  ["can_upload_verify", "Help Upload & Verify Docs"],
+                  ["can_view_private_docs", "View PRIVATE Documents"],
+                ].map(([field, label]) => (
+                  <View key={field} style={styles.permRow}>
+                    <Text style={[styles.permLabel, field === "can_view_private_docs" && { color: COLORS.warning, fontWeight: "700" }]}>
+                      {label}
+                    </Text>
+                    <Switch
+                      value={!!p[field]}
+                      disabled={user.role !== "patient"}
+                      onValueChange={() => togglePermission(p, field)}
+                      trackColor={{ true: COLORS.primary }}
+                    />
+                  </View>
+                ))}
+              </View>
+            ))}
+          </CollapsibleSection>
+
           <OutlineButton title="Refresh Dashboard" onPress={load} />
         </>
       ) : null}
@@ -274,7 +334,7 @@ const styles = StyleSheet.create({
   container: { padding: 16, paddingBottom: 32 },
   heading: { fontSize: 22, fontWeight: "900", color: COLORS.text },
   modeRow: { flexDirection: "row", gap: 8, marginTop: 12, marginBottom: 12 },
-  modeTab: { flex: 1, paddingVertical: 10, borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
+  modeTab: { flex: 1, minHeight: 46, justifyContent: "center", borderRadius: 10, backgroundColor: "#E2E8F0", alignItems: "center" },
   modeTabActive: { backgroundColor: COLORS.primary },
   modeText: { fontSize: 13, fontWeight: "700", color: COLORS.textMuted },
   modeTextActive: { color: "#FFFFFF" },
@@ -284,6 +344,7 @@ const styles = StyleSheet.create({
   muted: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
   label: { fontSize: 12, fontWeight: "700", color: COLORS.textMuted, marginTop: 10, marginBottom: 4 },
   input: {
+    minHeight: 46,
     backgroundColor: "#F8FAFC",
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -293,10 +354,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.text,
   },
+  inputErr: { borderColor: COLORS.danger, borderWidth: 1.5, backgroundColor: "#FEF2F2" },
   bullet: { fontSize: 13, color: COLORS.text, lineHeight: 20, marginBottom: 4 },
-  okText: { color: COLORS.success, fontWeight: "700", fontSize: 13, marginBottom: 8 },
   alertBox: { backgroundColor: COLORS.dangerBg, borderRadius: 10, padding: 10, marginTop: 8, borderWidth: 1, borderColor: COLORS.dangerBorder },
   alertText: { fontSize: 14, fontWeight: "800", color: COLORS.danger, marginTop: 4 },
-  permRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#F1F5F9" },
+  permRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 10, borderTopWidth: 1, borderTopColor: "#F1F5F9" },
   permLabel: { fontSize: 14, color: COLORS.text },
 });
